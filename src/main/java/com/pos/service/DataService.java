@@ -15,12 +15,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardOpenOption;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
+import java.util.*;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
 
 public class DataService {
 
@@ -85,10 +83,10 @@ public class DataService {
 
     private List<Product> createDefaultProducts() {
         List<Product> list = new ArrayList<>();
-        list.add(new Product("Panino salamella", 5.0, "Cucina", "CUCINA", "", "[]"));
-        list.add(new Product("Patatine", 3.0, "Cucina", "CUCINA", "", "[]"));
-        list.add(new Product("Birra media", 5.0, "Bar", "BIRRA", "", "[]"));
-        list.add(new Product("Acqua", 1.5, "Bar", "", "", "[]"));
+        list.add(new Product("Panino salamella", 5.0, "Cucina", "CUCINA", "#FF6B6B", "[]"));
+        list.add(new Product("Patatine", 3.0, "Cucina", "CUCINA", "#FF6B6B", "[]"));
+        list.add(new Product("Birra media", 5.0, "Bar", "BIRRA", "#4ECDC4", "[]"));
+        list.add(new Product("Acqua", 1.5, "Bar", "", "#45B7D1", "[]"));
         return list;
     }
 
@@ -145,8 +143,105 @@ public class DataService {
         }
     }
 
+    // Daily Report: {TotalRevenue, TotalReceipts, Map<Item, Qty>}
+    public DailyStats getDailyStats() {
+        String filename = DateUtils.todayFile() + "-sales.csv";
+        Path path = salesPath.resolve(filename);
+
+        DailyStats stats = new DailyStats();
+        if (!Files.exists(path)) return stats;
+
+        try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+            List<Sale> sales = new CsvToBeanBuilder<Sale>(reader)
+                    .withType(Sale.class)
+                    .build()
+                    .parse();
+
+            Set<String> uniqueReceipts = new HashSet<>();
+            Map<String, Integer> itemQuantities = new HashMap<>();
+            double totalRevenue = 0.0;
+
+            for (Sale sale : sales) {
+                // Count unique receipts
+                if (sale.getReceiptId() != null && !sale.getReceiptId().isEmpty()) {
+                    uniqueReceipts.add(sale.getReceiptId());
+                }
+
+                // Aggregate Item Quantity
+                String itemName = sale.getItemName();
+                if (itemName != null && !itemName.isEmpty() && !itemName.startsWith("SCONTO")) {
+                    itemQuantities.put(itemName, itemQuantities.getOrDefault(itemName, 0) + sale.getQuantity());
+                }
+
+                // Aggregate Revenue
+                totalRevenue += sale.getSubtotal();
+            }
+
+            stats.setTotalReceipts(uniqueReceipts.size());
+            stats.setTotalRevenue(totalRevenue);
+            stats.setItemQuantities(itemQuantities);
+
+        } catch (Exception e) {
+            LOGGER.log(Level.SEVERE, "Error reading daily stats", e);
+        }
+
+        return stats;
+    }
+
+    // Top Sellers: Find top 5 sold items across all sales files
+    public List<String> getTopSellers(int limit) {
+        Map<String, Integer> globalQuantities = new HashMap<>();
+
+        try {
+            if (Files.exists(salesPath)) {
+                Files.list(salesPath)
+                    .filter(p -> p.toString().endsWith("-sales.csv"))
+                    .forEach(path -> {
+                        try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+                            List<Sale> sales = new CsvToBeanBuilder<Sale>(reader)
+                                    .withType(Sale.class)
+                                    .build()
+                                    .parse();
+                            for (Sale sale : sales) {
+                                String item = sale.getItemName();
+                                if (item != null && !item.isEmpty() && !item.startsWith("SCONTO")) {
+                                    globalQuantities.put(item, globalQuantities.getOrDefault(item, 0) + sale.getQuantity());
+                                }
+                            }
+                        } catch (Exception e) {
+                            LOGGER.log(Level.WARNING, "Error processing sales file: " + path, e);
+                        }
+                    });
+            }
+        } catch (IOException e) {
+             LOGGER.log(Level.SEVERE, "Error listing sales files", e);
+        }
+
+        return globalQuantities.entrySet().stream()
+                .sorted((e1, e2) -> e2.getValue().compareTo(e1.getValue())) // Descending
+                .limit(limit)
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toList());
+    }
+
     private String escape(String s) {
         if (s == null) return "";
         return s.replace("\"", "\"\"");
+    }
+
+    // Inner class for stats result
+    public static class DailyStats {
+        private int totalReceipts;
+        private double totalRevenue;
+        private Map<String, Integer> itemQuantities = new HashMap<>();
+
+        public int getTotalReceipts() { return totalReceipts; }
+        public void setTotalReceipts(int totalReceipts) { this.totalReceipts = totalReceipts; }
+
+        public double getTotalRevenue() { return totalRevenue; }
+        public void setTotalRevenue(double totalRevenue) { this.totalRevenue = totalRevenue; }
+
+        public Map<String, Integer> getItemQuantities() { return itemQuantities; }
+        public void setItemQuantities(Map<String, Integer> itemQuantities) { this.itemQuantities = itemQuantities; }
     }
 }

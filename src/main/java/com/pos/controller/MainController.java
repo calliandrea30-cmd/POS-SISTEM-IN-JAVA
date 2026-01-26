@@ -8,6 +8,7 @@ import com.pos.service.DataService;
 import com.pos.service.PrintService;
 import com.pos.util.CurrencyFormatter;
 import com.pos.util.DateUtils;
+import javafx.application.Platform;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -26,7 +27,7 @@ public class MainController {
     private final DataService dataService;
     private final PrintService printService;
     private final Settings settings;
-    private final List<Product> allProducts;
+    private List<Product> allProducts;
 
     // UI Elements
     @FXML private TabPane categoryTabPane;
@@ -49,22 +50,22 @@ public class MainController {
     private String promoApplied = null;
 
     // Category Colors Map (from Python)
-    private static final Map<String, String> CATEGORY_COLORS = new HashMap<>();
+    private static final Map<String, String> CATEGORY_HEX_DEFAULTS = new HashMap<>();
     static {
-        CATEGORY_COLORS.put("Cucina", "btn-cucina");
-        CATEGORY_COLORS.put("Bar", "btn-bar");
-        CATEGORY_COLORS.put("Bevande", "btn-bevande");
-        CATEGORY_COLORS.put("Dolci", "btn-dolci");
-        CATEGORY_COLORS.put("Antipasti", "btn-antipasti");
-        CATEGORY_COLORS.put("Primi", "btn-primi");
-        CATEGORY_COLORS.put("Secondi", "btn-secondi");
-        CATEGORY_COLORS.put("Contorni", "btn-contorni");
-        CATEGORY_COLORS.put("Vari", "btn-vari");
-        CATEGORY_COLORS.put("Default", "btn-default");
+        CATEGORY_HEX_DEFAULTS.put("Cucina", "#FF6B6B"); // Red
+        CATEGORY_HEX_DEFAULTS.put("Bar", "#4ECDC4");    // Turquoise
+        CATEGORY_HEX_DEFAULTS.put("Bevande", "#45B7D1"); // Blue
+        CATEGORY_HEX_DEFAULTS.put("Dolci", "#F7DC6F");   // Yellow
+        CATEGORY_HEX_DEFAULTS.put("Antipasti", "#BB8FCE"); // Purple
+        CATEGORY_HEX_DEFAULTS.put("Primi", "#F1948A");   // Pink
+        CATEGORY_HEX_DEFAULTS.put("Secondi", "#82E0AA"); // Light Green
+        CATEGORY_HEX_DEFAULTS.put("Contorni", "#F8C471"); // Orange
+        CATEGORY_HEX_DEFAULTS.put("Vari", "#AED6F1");    // Light Blue
+        CATEGORY_HEX_DEFAULTS.put("Default", "#E8E8E8"); // Gray
     }
 
     public MainController() {
-        // Initialize services (In a real app, use Dependency Injection)
+        // Initialize services
         this.dataService = new DataService();
         this.settings = dataService.loadSettings();
         this.printService = new PrintService(settings);
@@ -74,10 +75,11 @@ public class MainController {
     @FXML
     public void initialize() {
         setupCartTable();
-        setupProductGrid();
+        refreshProductGrid(allProducts);
         setupSearch();
         updateTotals();
         setupPaymentListener();
+        refreshFavorites();
     }
 
     private void setupCartTable() {
@@ -88,14 +90,22 @@ public class MainController {
         cartTable.setItems(cartItems);
     }
 
-    private void setupProductGrid() {
+    private void refreshProductGrid(List<Product> products) {
+        categoryTabPane.getTabs().clear();
+
         // Group products by category
-        Map<String, List<Product>> productsByCategory = allProducts.stream()
+        Map<String, List<Product>> productsByCategory = products.stream()
                 .collect(Collectors.groupingBy(p -> p.getCategory() != null && !p.getCategory().isEmpty() ? p.getCategory() : "Vari"));
 
         // Sort categories
         List<String> sortedCategories = new ArrayList<>(productsByCategory.keySet());
         Collections.sort(sortedCategories);
+
+        // Ensure "Vari" or others are handled gracefully if missing? No, just iterate.
+        if (sortedCategories.isEmpty() && !products.isEmpty()) {
+            sortedCategories.add("Vari");
+            productsByCategory.put("Vari", products);
+        }
 
         for (String category : sortedCategories) {
             Tab tab = new Tab(category);
@@ -103,12 +113,15 @@ public class MainController {
             grid.setHgap(10);
             grid.setVgap(10);
             grid.setPadding(new javafx.geometry.Insets(10));
+            // Make grid transparent so background shows through if needed
             grid.setStyle("-fx-background-color: transparent;");
 
-            List<Product> products = productsByCategory.get(category);
-            for (Product product : products) {
-                Button btn = createProductButton(product, category);
-                grid.getChildren().add(btn);
+            List<Product> catProducts = productsByCategory.get(category);
+            if (catProducts != null) {
+                for (Product product : catProducts) {
+                    Button btn = createProductButton(product, category);
+                    grid.getChildren().add(btn);
+                }
             }
 
             ScrollPane scrollPane = new ScrollPane(grid);
@@ -117,27 +130,33 @@ public class MainController {
             tab.setContent(scrollPane);
             categoryTabPane.getTabs().add(tab);
         }
-
-        // Favorites (Top 5 simple logic for now, usually needs sales history)
-        // Just adding first 5 products as dummy favorites for visual completeness
-        for (int i=0; i<Math.min(5, allProducts.size()); i++) {
-            Product p = allProducts.get(i);
-            Button favBtn = new Button(p.getName());
-            favBtn.getStyleClass().addAll("action-button", "btn-info"); // Simplified style
-            favBtn.setOnAction(e -> addToCart(p));
-            favoritesBox.getChildren().add(favBtn);
-        }
     }
 
     private Button createProductButton(Product product, String category) {
         Button btn = new Button(product.getName() + "\n" + CurrencyFormatter.format(product.getPrice()));
         btn.getStyleClass().add("product-button");
 
-        // Add specific color class
-        String colorClass = CATEGORY_COLORS.getOrDefault(category, "btn-default");
-        // Also check if product has override color (not implemented in CSS yet, but model has it)
-        // For now rely on category CSS classes
-        btn.getStyleClass().add(colorClass);
+        // Determine Color
+        String hexColor = product.getButtonColor();
+        if (hexColor == null || hexColor.isEmpty()) {
+            hexColor = CATEGORY_HEX_DEFAULTS.getOrDefault(category, CATEGORY_HEX_DEFAULTS.get("Default"));
+        }
+
+        // Apply inline style for specific color (overriding CSS class partially or fully)
+        // Need to handle text color contrast (simple logic: dark text for light bg, white for dark)
+        // For simplicity, using white text for darker colors (most categories) and black for lighter (Dolci/Default)
+        // Or check brightness.
+
+        String textColor = "white";
+        if (hexColor.equalsIgnoreCase("#F7DC6F") || // Dolci
+            hexColor.equalsIgnoreCase("#F8C471") || // Contorni
+            hexColor.equalsIgnoreCase("#AED6F1") || // Vari
+            hexColor.equalsIgnoreCase("#E8E8E8") || // Default
+            hexColor.equalsIgnoreCase("#82E0AA")) { // Secondi
+            textColor = "black";
+        }
+
+        btn.setStyle("-fx-background-color: " + hexColor + "; -fx-text-fill: " + textColor + ";");
 
         btn.setOnAction(e -> addToCart(product));
         return btn;
@@ -146,16 +165,14 @@ public class MainController {
     private void setupSearch() {
         searchField.textProperty().addListener((obs, oldVal, newVal) -> {
             if (newVal == null || newVal.isEmpty()) {
-                // Restore all tabs?
-                // Filtering inside tabs is complex with this layout.
-                // For simplicity, we might switch to a "Search Results" tab or filter the current grid.
-                // Let's implement basic filtering by selecting the tab that contains the product or highlighting?
-                // Actually, the requirements asked for a "Filterable by Category (Tabs or Buttons) AND Search bar".
-                // A common pattern is: Search filters ALL products and shows them in a special view or filters the grids.
-                // Let's keep it simple: Search finds the first match and adds it? Or filters view?
-                // The python code filters the list.
-                // Implementing full search filter in this TabPane structure requires rebuilding tabs.
-                // Let's defer complex search for now or just log it.
+                refreshProductGrid(allProducts);
+            } else {
+                String term = newVal.toLowerCase();
+                List<Product> filtered = allProducts.stream()
+                        .filter(p -> p.getName().toLowerCase().contains(term) ||
+                                     (p.getCategory() != null && p.getCategory().toLowerCase().contains(term)))
+                        .collect(Collectors.toList());
+                refreshProductGrid(filtered);
             }
         });
     }
@@ -171,8 +188,7 @@ public class MainController {
 
         if (existing.isPresent()) {
             CartItem item = existing.get();
-            item.setQuantity(item.getQuantity() + 1);
-            // Refresh table view item
+            item.incrementQuantity(1);
             cartTable.refresh();
         } else {
             cartItems.add(new CartItem(product, 1));
@@ -180,11 +196,34 @@ public class MainController {
         updateTotals();
     }
 
+    private void refreshFavorites() {
+        favoritesBox.getChildren().clear();
+        // Get top 5 items from Sales History
+        List<String> topItemNames = dataService.getTopSellers(5); // Implement in DataService
+
+        if (topItemNames.isEmpty()) {
+            // Fallback to first few products
+            topItemNames = allProducts.stream().limit(5).map(Product::getName).collect(Collectors.toList());
+        }
+
+        for (String name : topItemNames) {
+            Optional<Product> pOpt = allProducts.stream().filter(p -> p.getName().equals(name)).findFirst();
+            if (pOpt.isPresent()) {
+                Product p = pOpt.get();
+                Button favBtn = new Button(p.getName());
+                favBtn.getStyleClass().addAll("action-button", "btn-info");
+                favBtn.setStyle("-fx-background-color: #3498db; -fx-text-fill: white; -fx-padding: 5 10;");
+                favBtn.setOnAction(e -> addToCart(p));
+                favoritesBox.getChildren().add(favBtn);
+            }
+        }
+    }
+
     @FXML
     private void onQtyInc() {
         CartItem selected = cartTable.getSelectionModel().getSelectedItem();
         if (selected != null) {
-            selected.setQuantity(selected.getQuantity() + 1);
+            selected.incrementQuantity(1);
             cartTable.refresh();
             updateTotals();
         }
@@ -194,7 +233,7 @@ public class MainController {
     private void onQtyDec() {
         CartItem selected = cartTable.getSelectionModel().getSelectedItem();
         if (selected != null) {
-            selected.setQuantity(selected.getQuantity() - 1);
+            selected.incrementQuantity(-1);
             if (selected.getQuantity() <= 0) {
                 cartItems.remove(selected);
             }
@@ -215,14 +254,18 @@ public class MainController {
     @FXML
     private void onClearCart() {
         if (confirmAction("Azzera carrello", "Sei sicuro di voler svuotare il carrello?")) {
-            cartItems.clear();
-            discountAmount = 0.0;
-            promoApplied = null;
-            discountField.clear();
-            paymentField.clear();
-            changeLabel.setText("Resto: € 0.00");
-            updateTotals();
+            clearCartState();
         }
+    }
+
+    private void clearCartState() {
+        cartItems.clear();
+        discountAmount = 0.0;
+        promoApplied = null;
+        discountField.clear();
+        paymentField.clear();
+        changeLabel.setText("Resto: € 0.00");
+        updateTotals();
     }
 
     @FXML
@@ -249,26 +292,113 @@ public class MainController {
 
     @FXML
     private void onQuickAdd() {
-        // Implement logic to add a temporary product
-        // Dialog to ask name and price
+        // Simple input dialog for Name and Price
+        Dialog<Product> dialog = new Dialog<>();
+        dialog.setTitle("Aggiungi Prodotto Veloce");
+        dialog.setHeaderText("Inserisci dettaglio prodotto");
+
+        ButtonType loginButtonType = new ButtonType("Aggiungi", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().addAll(loginButtonType, ButtonType.CANCEL);
+
+        javafx.scene.layout.GridPane grid = new javafx.scene.layout.GridPane();
+        grid.setHgap(10);
+        grid.setVgap(10);
+        grid.setPadding(new javafx.geometry.Insets(20, 150, 10, 10));
+
+        TextField nameField = new TextField();
+        nameField.setPromptText("Nome");
+        TextField priceField = new TextField();
+        priceField.setPromptText("Prezzo");
+
+        grid.add(new Label("Nome:"), 0, 0);
+        grid.add(nameField, 1, 0);
+        grid.add(new Label("Prezzo:"), 0, 1);
+        grid.add(priceField, 1, 1);
+
+        dialog.getDialogPane().setContent(grid);
+
+        Platform.runLater(nameField::requestFocus);
+
+        dialog.setResultConverter(dialogButton -> {
+            if (dialogButton == loginButtonType) {
+                try {
+                    String name = nameField.getText();
+                    double price = Double.parseDouble(priceField.getText().replace(",", "."));
+                    // Create temporary product
+                    return new Product(name, price, "Vari", name.toUpperCase(), "", "[]");
+                } catch (Exception e) {
+                    return null;
+                }
+            }
+            return null;
+        });
+
+        Optional<Product> result = dialog.showAndWait();
+        result.ifPresent(this::addToCart);
     }
 
     @FXML
     private void onPrintManualTag() {
         // Implement logic to print a manual tag
+        TextInputDialog dialog = new TextInputDialog("");
+        dialog.setTitle("Stampa Talloncino");
+        dialog.setHeaderText("Inserisci testo per il talloncino");
+        dialog.setContentText("Testo:");
+
+        Optional<String> result = dialog.showAndWait();
+        result.ifPresent(text -> {
+            // Create a dummy cart item just for printing a tag?
+            // Or use PrintService directly if exposed.
+            // For now, let's just make a dummy product and print it as a single ticket?
+            // PrintService needs generic method or we abuse printReceipt.
+            // Let's mimic python logic: create a temp product and print it.
+            // Actually printService.printReceipt expects a list.
+            // Implementation of pure manual tag printing via PrintService would be cleaner if added there.
+            // For now, we can skip or implement a basic workaround.
+            showAlert("Info", "Funzionalità talloncino manuale non ancora collegata al servizio di stampa.");
+        });
+    }
+
+    @FXML
+    public void showDailyReport() {
+        DataService.DailyStats stats = dataService.getDailyStats();
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("Report Giornaliero: ").append(DateUtils.todayFile()).append("\n\n");
+        sb.append("Totale Scontrini: ").append(stats.getTotalReceipts()).append("\n");
+        sb.append("Totale Incasso: ").append(CurrencyFormatter.format(stats.getTotalRevenue())).append("\n");
+        sb.append("--------------------------------\n");
+        sb.append("Vendite per Articolo:\n");
+
+        stats.getItemQuantities().entrySet().stream()
+                .sorted((e1, e2) -> e2.getValue().compareTo(e1.getValue()))
+                .forEach(e -> sb.append(String.format("%-20s : %d\n", e.getKey(), e.getValue())));
+
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        alert.setTitle("Report Giornaliero");
+        alert.setHeaderText(null);
+        TextArea area = new TextArea(sb.toString());
+        area.setEditable(false);
+        area.setWrapText(true);
+        area.setMaxWidth(Double.MAX_VALUE);
+        area.setMaxHeight(Double.MAX_VALUE);
+
+        alert.getDialogPane().setContent(area);
+        alert.showAndWait();
     }
 
     @FXML
     private void onPayAndPrint() {
+        handlePay("Contanti");
+    }
+
+    private void handlePay(String method) {
         if (cartItems.isEmpty()) {
             showAlert("Attenzione", "Il carrello è vuoto.");
             return;
         }
 
         double total = getTotal();
-
-        // Simple payment confirmation (in real app, choose method)
-        String paymentMethod = "Contanti"; // Default for now
 
         // 1. Record Sale
         String receiptId = generateReceiptId();
@@ -278,17 +408,17 @@ public class MainController {
             Sale sale = new Sale(
                     timestamp,
                     receiptId,
-                    "", // Table number (add UI if needed)
+                    "", // Table number placeholder
                     item.getProduct().getName(),
                     item.getUnitPrice(),
                     item.getQuantity(),
                     item.getSubtotal(),
-                    paymentMethod
+                    method
             );
             dataService.recordSale(sale);
         }
 
-        // Record discount if any
+        // Record discount
         if (discountAmount > 0) {
              Sale discountSale = new Sale(
                     timestamp,
@@ -298,7 +428,7 @@ public class MainController {
                     -discountAmount,
                     1,
                     -discountAmount,
-                    paymentMethod
+                    method
             );
             dataService.recordSale(discountSale);
         }
@@ -306,13 +436,9 @@ public class MainController {
         // 2. Print
         printService.printReceipt(receiptId, new ArrayList<>(cartItems), total, discountAmount, "");
 
-        // 3. Clear
-        cartItems.clear();
-        discountAmount = 0.0;
-        discountField.clear();
-        paymentField.clear();
-        changeLabel.setText("Resto: € 0.00");
-        updateTotals();
+        // 3. Clear & Refresh
+        clearCartState();
+        refreshFavorites();
 
         showAlert("Successo", "Vendita registrata e stampa inviata.");
     }
@@ -332,7 +458,12 @@ public class MainController {
 
     private void calculateChange() {
         try {
-            double received = Double.parseDouble(paymentField.getText().replace(",", ".").trim());
+            String val = paymentField.getText();
+            if (val == null || val.isEmpty()) {
+                changeLabel.setText("Resto: € 0.00");
+                return;
+            }
+            double received = Double.parseDouble(val.replace(",", ".").trim());
             double total = getTotal();
             double change = received - total;
             changeLabel.setText("Resto: " + CurrencyFormatter.format(change));
@@ -351,9 +482,7 @@ public class MainController {
     }
 
     private String generateReceiptId() {
-        // Simple ID generation mimicking python logic (YYYYMMDD-XXX)
-        // Ideally DataService should handle this state
-        return DateUtils.todayFile().replace("-", "") + "-" + System.currentTimeMillis() % 1000;
+        return DateUtils.todayFile().replace("-", "") + "-" + (System.currentTimeMillis() % 10000);
     }
 
     private boolean confirmAction(String title, String content) {
