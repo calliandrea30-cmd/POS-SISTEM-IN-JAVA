@@ -32,14 +32,9 @@ public class PrintService {
 
     public void printReceipt(String receiptId, List<CartItem> items, double total, double discount, String tableNumber) {
         Settings.PrinterConfig config = settings.getPrinterConfig();
-
-        // If network printer, implementation would differ (socket), but for now we focus on standard
-        // For standard printer via javax.print
-
         String printerName = config.getPrinterServiceName();
         javax.print.PrintService printService = findPrintService(printerName);
         if (printService == null) {
-            LOGGER.warning("Printer not found: " + printerName);
             printService = PrintServiceLookup.lookupDefaultPrintService();
             if (printService == null) {
                 LOGGER.severe("No print service available.");
@@ -48,19 +43,100 @@ public class PrintService {
         }
 
         try {
-            // 1. Print Summary
             if (settings.isPrintSummaryTicket()) {
                 byte[] summaryBytes = generateSummaryReceipt(receiptId, items, total, discount, tableNumber);
                 printBytes(printService, summaryBytes);
             }
 
-            // 2. Print Individual Tickets
             if (settings.isPrintIndividualTickets()) {
                 printIndividualTickets(printService, receiptId, items, tableNumber);
             }
 
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Error printing receipt", e);
+        }
+    }
+
+    public void printManualTag(String content) {
+        javax.print.PrintService service = findPrintService(settings.getPrinterConfig().getPrinterServiceName());
+        if (service == null) service = PrintServiceLookup.lookupDefaultPrintService();
+        if (service == null) return;
+
+        try {
+            EscPosBuilder builder = new EscPosBuilder();
+            builder.init();
+            builder.alignCenter();
+            builder.setTextSize(2, 2);
+            builder.text(content + "\n");
+            builder.setTextSize(1, 1);
+            builder.text(DateUtils.nowTime() + "\n");
+            builder.feed(3);
+            builder.cut();
+            printBytes(service, builder.getBytes());
+        } catch (Exception e) {
+            LOGGER.log(Level.SEVERE, "Error printing manual tag", e);
+        }
+    }
+
+    public void printFortuneTicket(String code) {
+        javax.print.PrintService service = findPrintService(settings.getPrinterConfig().getPrinterServiceName());
+        if (service == null) service = PrintServiceLookup.lookupDefaultPrintService();
+        if (service == null) return;
+
+        try {
+            EscPosBuilder builder = new EscPosBuilder();
+            builder.init();
+            builder.alignCenter();
+            builder.text("================================\n");
+            builder.setBold(true);
+            builder.setTextSize(2, 2);
+            builder.text("COMPLIMENTI!\n");
+            builder.text("HAI VINTO\n");
+            builder.setTextSize(1, 1);
+            builder.text("\nCodice Coupon:\n");
+            builder.setTextSize(3, 3);
+            builder.text(code + "\n");
+            builder.setTextSize(1, 1);
+            builder.setBold(false);
+            builder.text("================================\n");
+            builder.feed(3);
+            builder.cut();
+            printBytes(service, builder.getBytes());
+        } catch (Exception e) {
+            LOGGER.log(Level.SEVERE, "Error printing fortune ticket", e);
+        }
+    }
+
+    public void printDailyReport(DataService.DailyStats stats) {
+        javax.print.PrintService service = findPrintService(settings.getPrinterConfig().getPrinterServiceName());
+        if (service == null) service = PrintServiceLookup.lookupDefaultPrintService();
+        if (service == null) return;
+
+        try {
+            EscPosBuilder builder = new EscPosBuilder();
+            builder.init();
+            builder.alignCenter();
+            builder.setBold(true);
+            builder.text("REPORT GIORNALIERO\n");
+            builder.setBold(false);
+            builder.text(settings.getCurrentBusinessDate() + "\n");
+            builder.text("--------------------------------\n");
+            builder.alignLeft();
+            builder.text("Totale Scontrini: " + stats.getTotalReceipts() + "\n");
+            builder.text("Totale Incasso:   " + CurrencyFormatter.format(stats.getTotalRevenue()) + "\n");
+            builder.text("--------------------------------\n");
+            builder.text("Dettaglio Vendite:\n");
+
+            stats.getItemQuantities().entrySet().stream()
+                .sorted((e1, e2) -> e2.getValue().compareTo(e1.getValue()))
+                .forEach(e -> builder.text(String.format("%-20s : %d\n", e.getKey(), e.getValue())));
+
+            builder.text("--------------------------------\n");
+            builder.feed(4);
+            builder.cut();
+            printBytes(service, builder.getBytes());
+        } catch (Exception e) {
+            LOGGER.log(Level.SEVERE, "Error printing daily report", e);
         }
     }
 
@@ -81,12 +157,8 @@ public class PrintService {
                 builder.text(" \n");
 
                 builder.text("================================\n");
-
-                // Font Size from settings (1-4)
                 int size = settings.getReceiptFontSize();
-                // Individual tickets usually big
-                builder.setTextSize(size + 1, size + 1); // Make slightly bigger than base
-
+                builder.setTextSize(size + 1, size + 1);
                 builder.text(ticketText + "\n");
                 builder.setTextSize(1, 1);
 
@@ -108,38 +180,24 @@ public class PrintService {
         EscPosBuilder builder = new EscPosBuilder();
         builder.init();
 
-        // Logo
         if (settings.isReceiptUseLogo() && settings.getReceiptLogoBase64() != null) {
             try {
-                byte[] imgBytes = Base64.getDecoder().decode(settings.getReceiptLogoBase64());
-                java.io.ByteArrayInputStream bis = new java.io.ByteArrayInputStream(imgBytes);
-                BufferedImage img = ImageIO.read(bis);
-                if (img != null) {
-                    builder.alignCenter();
-                    // Basic rasterization or bit image would go here.
-                    // Implementing full ESC/POS image algorithm is complex.
-                    // Placeholder:
-                    builder.text("[LOGO]\n");
-                }
-            } catch (Exception e) {
-                LOGGER.warning("Error processing logo: " + e.getMessage());
-            }
+                // Placeholder for logo logic
+                builder.alignCenter();
+                builder.text("[LOGO]\n");
+            } catch (Exception e) {}
         }
 
-        // Header
-        // Alignment
         if ("left".equals(settings.getReceiptTextAlign())) builder.alignLeft();
         else if ("right".equals(settings.getReceiptTextAlign())) builder.alignRight();
         else builder.alignCenter();
 
         if (settings.isReceiptUseBoldTitle()) builder.setBold(true);
-
-        int fontSize = settings.getReceiptFontSize(); // 1-4 multiplier
+        int fontSize = settings.getReceiptFontSize();
         builder.setTextSize(fontSize, fontSize);
-
         builder.text(settings.getReceiptTitle() + "\n");
         builder.setBold(false);
-        builder.setTextSize(1, 1); // Reset
+        builder.setTextSize(1, 1);
 
         builder.text("================================\n");
         builder.alignLeft();
@@ -151,7 +209,6 @@ public class PrintService {
         builder.text("Data: " + DateUtils.nowReceipt() + "\n");
         builder.text("--------------------------------\n");
 
-        // Items
         for (CartItem item : items) {
             String name = item.getProduct().getName();
             if (name.length() > 20) name = name.substring(0, 20);
@@ -167,7 +224,6 @@ public class PrintService {
         }
         builder.text("--------------------------------\n");
 
-        // Totals
         if (discount > 0) {
             double subtotal = total + discount;
             builder.text(String.format("Subtotale: %s\n", CurrencyFormatter.format(subtotal)));
@@ -180,7 +236,6 @@ public class PrintService {
         builder.setTextSize(1, 1);
         builder.setBold(false);
 
-        // Footer
         builder.text("================================\n");
         builder.alignCenter();
         for (String note : settings.getReceiptNotes()) {
@@ -213,68 +268,31 @@ public class PrintService {
         return null;
     }
 
-    // Helper Class for ESC/POS construction
     private static class EscPosBuilder {
         private ByteArrayOutputStream buffer = new ByteArrayOutputStream();
 
-        public void init() {
-            write(0x1B, 0x40);
-        }
-
-        public void alignLeft() {
-            write(0x1B, 0x61, 0x00);
-        }
-
-        public void alignCenter() {
-            write(0x1B, 0x61, 0x01);
-        }
-
-        public void alignRight() {
-            write(0x1B, 0x61, 0x02);
-        }
-
-        public void setBold(boolean bold) {
-            write(0x1B, 0x45, bold ? 1 : 0);
-        }
+        public void init() { write(0x1B, 0x40); }
+        public void alignLeft() { write(0x1B, 0x61, 0x00); }
+        public void alignCenter() { write(0x1B, 0x61, 0x01); }
+        public void alignRight() { write(0x1B, 0x61, 0x02); }
+        public void setBold(boolean bold) { write(0x1B, 0x45, bold ? 1 : 0); }
 
         public void setTextSize(int widthMultiplier, int heightMultiplier) {
-            // GS ! n
             if (widthMultiplier > 8) widthMultiplier = 8;
             if (heightMultiplier > 8) heightMultiplier = 8;
             if (widthMultiplier < 1) widthMultiplier = 1;
             if (heightMultiplier < 1) heightMultiplier = 1;
-
             int n = ((widthMultiplier - 1) << 4) | (heightMultiplier - 1);
             write(0x1D, 0x21, n);
         }
 
         public void text(String text) {
-            try {
-                // Using CP437 for standard thermal printers
-                buffer.write(text.getBytes("CP437"));
-            } catch (IOException e) {
-                // Fallback
-                try { buffer.write(text.getBytes()); } catch (Exception ex) {}
-            }
+            try { buffer.write(text.getBytes("CP437")); } catch (Exception e) {}
         }
 
-        public void cut() {
-            // GS V 66 0
-            write(0x1D, 0x56, 66, 0);
-        }
-
-        public void feed(int lines) {
-             write(0x1B, 0x64, lines);
-        }
-
-        private void write(int... bytes) {
-            for (int b : bytes) {
-                buffer.write(b);
-            }
-        }
-
-        public byte[] getBytes() {
-            return buffer.toByteArray();
-        }
+        public void cut() { write(0x1D, 0x56, 66, 0); }
+        public void feed(int lines) { write(0x1B, 0x64, lines); }
+        private void write(int... bytes) { for (int b : bytes) buffer.write(b); }
+        public byte[] getBytes() { return buffer.toByteArray(); }
     }
 }

@@ -11,7 +11,6 @@
 <?import javafx.scene.control.TextArea?>
 <?import javafx.scene.control.TextField?>
 <?import javafx.scene.control.ToggleGroup?>
-<?import javafx.scene.layout.AnchorPane?>
 <?import javafx.scene.layout.ColumnConstraints?>
 <?import javafx.scene.layout.GridPane?>
 <?import javafx.scene.layout.HBox?>
@@ -111,8 +110,6 @@
          <Label text="Attenzione: Questa operazione archivierà le vendite correnti e avvierà una nuova giornata." wrapText="true" textAlignment="CENTER" style="-fx-text-fill: gray;" />
        </VBox>
     </Tab>
-  </tabs>
-
   </tabs>
  </TabPane>
  <HBox alignment="CENTER_RIGHT" spacing="10.0">

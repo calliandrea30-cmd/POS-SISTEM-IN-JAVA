@@ -5,6 +5,7 @@ import com.pos.service.DataService;
 import javafx.fxml.FXML;
 import javafx.scene.control.*;
 import javafx.stage.Stage;
+import java.util.Optional;
 
 public class SettingsController {
 
@@ -55,13 +56,25 @@ public class SettingsController {
 
     @FXML
     private void handleResetBusinessDay() {
-        // Confirm handled in button action or here?
-        // Let's ask confirmation
+        // Password Check
+        String pwd = settings.getManagementPassword();
+        if (pwd != null && !pwd.isEmpty()) {
+            TextInputDialog dialog = new TextInputDialog("");
+            dialog.setTitle("Password");
+            dialog.setHeaderText("Inserisci password gestione");
+            Optional<String> res = dialog.showAndWait();
+            if (res.isEmpty() || !res.get().equals(pwd)) {
+                Alert alert = new Alert(Alert.AlertType.ERROR, "Accesso Negato: Password errata.");
+                alert.showAndWait();
+                return;
+            }
+        }
+
         Alert alert = new Alert(Alert.AlertType.CONFIRMATION, "Sei sicuro di voler resettare la giornata?", ButtonType.YES, ButtonType.NO);
         alert.showAndWait().ifPresent(response -> {
             if (response == ButtonType.YES) {
                 dataService.resetBusinessDay();
-                Alert info = new Alert(Alert.AlertType.INFORMATION, "Reset eseguito.");
+                Alert info = new Alert(Alert.AlertType.INFORMATION, "Reset eseguito. Nuova data business impostata.");
                 info.showAndWait();
             }
         });
@@ -70,7 +83,6 @@ public class SettingsController {
     @FXML
     private void handleSave() {
         settings.setReceiptTitle(receiptTitleField.getText());
-        // Split lines
         settings.setReceiptNotes(java.util.Arrays.asList(receiptNotesArea.getText().split("\\n")));
 
         Settings.PrinterConfig pc = settings.getPrinterConfig();

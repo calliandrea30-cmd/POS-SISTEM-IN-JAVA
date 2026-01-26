@@ -14,6 +14,8 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
 import javafx.scene.control.*;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.stage.DirectoryChooser;
@@ -138,7 +140,24 @@ public class MainController {
         Button btn = new Button(product.getName() + "\n" + CurrencyFormatter.format(product.getPrice()));
         btn.getStyleClass().add("product-button");
 
-        // Stock Check Visuals (Optional - dim if out of stock?)
+        // Image Handling
+        if (product.getImagePath() != null && !product.getImagePath().isEmpty()) {
+            try {
+                File imgFile = dataService.getImagesPath().resolve(product.getImagePath()).toFile();
+                if (imgFile.exists()) {
+                    ImageView iv = new ImageView(new Image(imgFile.toURI().toString()));
+                    iv.setFitWidth(50);
+                    iv.setFitHeight(50);
+                    iv.setPreserveRatio(true);
+                    btn.setGraphic(iv);
+                    btn.setContentDisplay(ContentDisplay.TOP);
+                }
+            } catch (Exception e) {
+                // Ignore image errors
+            }
+        }
+
+        // Stock Check Visuals
         if (product.isManageStock() && product.getStockQuantity() <= 0) {
             btn.setDisable(true);
             btn.setText(product.getName() + "\n(ESAURITO)");
@@ -197,7 +216,6 @@ public class MainController {
 
         if (existing.isPresent()) {
             CartItem item = existing.get();
-            // Check stock for increment
             if (product.isManageStock() && item.getQuantity() >= product.getStockQuantity()) {
                  showAlert("Stock Error", "Quantità massima disponibile raggiunta per: " + product.getName());
                  return;
@@ -292,6 +310,21 @@ public class MainController {
             discountAmount = 0.0;
         } else {
             double subtotal = getSubtotal();
+
+            // Check Promo Codes first
+            if (settings.getPromoCodes().containsKey(input.toUpperCase())) {
+                Settings.PromoCode promo = settings.getPromoCodes().get(input.toUpperCase());
+                if ("percent".equalsIgnoreCase(promo.getType())) {
+                    discountAmount = subtotal * (promo.getValue() / 100.0);
+                } else {
+                    discountAmount = promo.getValue();
+                }
+                promoApplied = input.toUpperCase();
+                updateTotals();
+                return;
+            }
+
+            // Manual Discount
             try {
                 if (input.endsWith("%")) {
                     double percent = Double.parseDouble(input.replace("%", "").trim());
@@ -355,6 +388,17 @@ public class MainController {
 
     @FXML
     private void onPrintManualTag() {
+        // ... (previous impl for manual tag via settings list)
+        // Just calling editTags() if no direct print logic is desired here,
+        // OR using the choice dialog logic again. The previous step replaced logic with editTags() call?
+        // Ah, the previous step REPLACED 'onPrintManualTag' FXML binding with 'editTags'.
+        // But the method might still exist or need renaming.
+        // The user asked to "Rewrite onPrintManualTag" previously.
+        // Now I have 'editTags' for the menu.
+        // Let's implement 'editTags' to open the editor.
+        // And if there's a button for 'Stampa Talloncino Manuale' in the cart view, it likely points to 'onPrintManualTag'.
+        // So I need both: one for editor (Menu), one for action (Button).
+
         List<Settings.TagTemplate> templates = settings.getTagTemplates();
         if (templates.isEmpty()) {
             showAlert("Info", "Nessun template talloncino configurato.");
@@ -375,9 +419,7 @@ public class MainController {
                      .filter(t -> t.getTitle().equals(title))
                      .findFirst();
              if (tmpl.isPresent()) {
-                 Product p = new Product(tmpl.get().getText(), 0, "Tag", tmpl.get().getText(), "", "[]");
-                 CartItem item = new CartItem(p, 1);
-                 printService.printReceipt("TAG", Collections.singletonList(item), 0, 0, "");
+                 printService.printManualTag(tmpl.get().getText());
                  showAlert("Successo", "Talloncino inviato alla stampante.");
              }
         });
@@ -385,6 +427,7 @@ public class MainController {
 
     @FXML
     public void showDailyReport() {
+        // ... (as before, but using printService.printDailyReport maybe?)
         DataService.DailyStats stats = dataService.getDailyStats();
 
         StringBuilder sb = new StringBuilder();
@@ -398,32 +441,54 @@ public class MainController {
                 .sorted((e1, e2) -> e2.getValue().compareTo(e1.getValue()))
                 .forEach(e -> sb.append(String.format("%-20s : %d\n", e.getKey(), e.getValue())));
 
-        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        // Ask to print?
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
         alert.setTitle("Report Giornaliero");
-        alert.setHeaderText(null);
+        alert.setHeaderText("Report Visualizzato");
         TextArea area = new TextArea(sb.toString());
         area.setEditable(false);
         area.setWrapText(true);
         area.setMaxWidth(Double.MAX_VALUE);
         area.setMaxHeight(Double.MAX_VALUE);
-
         alert.getDialogPane().setContent(area);
-        alert.showAndWait();
+
+        ButtonType printBtn = new ButtonType("Stampa", ButtonBar.ButtonData.OK_DONE);
+        alert.getButtonTypes().setAll(printBtn, ButtonType.CLOSE);
+
+        alert.showAndWait().ifPresent(type -> {
+            if (type == printBtn) {
+                printService.printDailyReport(stats);
+            }
+        });
     }
 
     @FXML
     private void onPayAndPrint() {
-        handlePay("Contanti");
-    }
-
-    private void handlePay(String method) {
         if (cartItems.isEmpty()) {
             showAlert("Attenzione", "Il carrello è vuoto.");
             return;
         }
 
-        double total = getTotal();
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+        alert.setTitle("Pagamento");
+        alert.setHeaderText("Scegli metodo di pagamento");
+        alert.setContentText("Totale: " + CurrencyFormatter.format(getTotal()));
 
+        ButtonType cashBtn = new ButtonType("Contanti");
+        ButtonType posBtn = new ButtonType("POS/Carta");
+        ButtonType cancelBtn = new ButtonType("Annulla", ButtonBar.ButtonData.CANCEL_CLOSE);
+
+        alert.getButtonTypes().setAll(cashBtn, posBtn, cancelBtn);
+
+        Optional<ButtonType> result = alert.showAndWait();
+        if (result.isPresent()) {
+            if (result.get() == cashBtn) handlePay("Contanti");
+            else if (result.get() == posBtn) handlePay("POS/Carta");
+        }
+    }
+
+    private void handlePay(String method) {
+        double total = getTotal();
         String receiptId = generateReceiptId();
         String timestamp = DateUtils.nowIso();
 
@@ -448,7 +513,6 @@ public class MainController {
             }
         }
 
-        // Save Updated Products (Stock)
         dataService.saveProducts(allProducts);
 
         if (discountAmount > 0) {
@@ -456,7 +520,7 @@ public class MainController {
                     timestamp,
                     receiptId,
                     "",
-                    "SCONTO",
+                    "SCONTO (" + (promoApplied != null ? promoApplied : "MANUALE") + ")",
                     -discountAmount,
                     1,
                     -discountAmount,
@@ -473,8 +537,7 @@ public class MainController {
             int counter = settings.getFortuneCounter() + 1;
             settings.setFortuneCounter(counter);
             if (counter >= settings.getFortuneInterval()) {
-                // Winner!
-                printCoupon(settings.getFortunePromoCode());
+                printService.printFortuneTicket(settings.getFortunePromoCode());
                 settings.setFortuneCounter(0);
                 showAlert("VINCITORE!", "Congratulazioni! Hai vinto un coupon: " + settings.getFortunePromoCode());
             }
@@ -483,16 +546,9 @@ public class MainController {
 
         clearCartState();
         refreshFavorites();
-        refreshProductGrid(allProducts); // Refresh to update stock availability/labels
+        refreshProductGrid(allProducts);
 
-        showAlert("Successo", "Vendita registrata e stampa inviata.");
-    }
-
-    private void printCoupon(String code) {
-        // Quick Hack: use printService to print a pseudo-receipt
-        Product p = new Product("COUPON VINCENTE", 0, "Promo", "HAI VINTO!", "", "[]");
-        CartItem item = new CartItem(p, 1);
-        printService.printReceipt("WIN", Collections.singletonList(item), 0, 0, "Codice: " + code);
+        // showAlert("Successo", "Vendita registrata e stampa inviata."); // Reduce spam?
     }
 
     private void updateTotals() {
@@ -534,7 +590,6 @@ public class MainController {
     }
 
     private String generateReceiptId() {
-        // Use business date for ID prefix
         String datePart = settings.getCurrentBusinessDate().replace("-", "");
         return datePart + "-" + (System.currentTimeMillis() % 10000);
     }
@@ -579,14 +634,25 @@ public class MainController {
 
     @FXML
     private void reprintOrders() {
-        // Reuse Sales History window or specific Today window.
-        // For simplicity, let's open Sales History as it shows all sales including today.
         showSalesHistory();
     }
 
     @FXML
     private void resetDailySales() {
         if (confirmAction("Reset Manuale", "Vuoi chiudere la giornata e resettare le vendite?\nQuesto imposterà la data di business a OGGI.")) {
+            // Password Check
+            String pwd = settings.getManagementPassword();
+            if (pwd != null && !pwd.isEmpty()) {
+                TextInputDialog dialog = new TextInputDialog("");
+                dialog.setTitle("Password");
+                dialog.setHeaderText("Inserisci password gestione");
+                Optional<String> res = dialog.showAndWait();
+                if (res.isEmpty() || !res.get().equals(pwd)) {
+                    showAlert("Accesso Negato", "Password errata.");
+                    return;
+                }
+            }
+
             dataService.resetBusinessDay();
             showAlert("Reset Completato", "La giornata è stata resettata. Data corrente: " + settings.getCurrentBusinessDate());
             clearCartState();
@@ -608,20 +674,6 @@ public class MainController {
         openWindow("/com/pos/view/settings-view.fxml", "Impostazioni");
     }
 
-    private void openWindow(String fxmlPath, String title) {
-        try {
-            javafx.fxml.FXMLLoader loader = new javafx.fxml.FXMLLoader(getClass().getResource(fxmlPath));
-            javafx.scene.Parent root = loader.load();
-            Stage stage = new Stage();
-            stage.setTitle(title);
-            stage.setScene(new javafx.scene.Scene(root));
-            stage.show();
-        } catch (IOException e) {
-            e.printStackTrace();
-            showAlert("Errore", "Impossibile aprire la finestra: " + e.getMessage());
-        }
-    }
-
     @FXML
     private void openReceiptEditor() {
         openWindow("/com/pos/view/receipt-editor-view.fxml", "Editor Scontrini");
@@ -639,7 +691,28 @@ public class MainController {
 
     @FXML
     private void setManagementPassword() {
-        showAlert("Coming soon...", "Impostazione password non ancora implementata.");
+        TextInputDialog dialog = new TextInputDialog();
+        dialog.setTitle("Password Gestione");
+        dialog.setHeaderText("Imposta nuova password (lascia vuoto per rimuovere)");
+        dialog.showAndWait().ifPresent(pwd -> {
+            settings.setManagementPassword(pwd.isEmpty() ? null : pwd);
+            dataService.saveSettings(settings);
+            showAlert("Successo", "Password aggiornata.");
+        });
+    }
+
+    private void openWindow(String fxmlPath, String title) {
+        try {
+            javafx.fxml.FXMLLoader loader = new javafx.fxml.FXMLLoader(getClass().getResource(fxmlPath));
+            javafx.scene.Parent root = loader.load();
+            Stage stage = new Stage();
+            stage.setTitle(title);
+            stage.setScene(new javafx.scene.Scene(root));
+            stage.show();
+        } catch (IOException e) {
+            e.printStackTrace();
+            showAlert("Errore", "Impossibile aprire la finestra: " + e.getMessage());
+        }
     }
 
     @FXML
@@ -649,6 +722,6 @@ public class MainController {
 
     @FXML
     private void showInfo() {
-        showAlert("Info", "POS System JavaFX Port\nVersione 1.1 - Pro");
+        showAlert("Info", "POS System JavaFX Port\nVersione 1.2 - Ultimate");
     }
 }
