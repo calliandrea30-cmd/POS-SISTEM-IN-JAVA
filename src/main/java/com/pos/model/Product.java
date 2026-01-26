@@ -22,6 +22,15 @@ public class Product {
     @CsvBindByName(column = "advanced_print")
     private String advancedPrint;
 
+    @CsvBindByName(column = "image_path")
+    private String imagePath;
+
+    @CsvBindByName(column = "stock_qty")
+    private int stockQuantity;
+
+    @CsvBindByName(column = "manage_stock")
+    private boolean manageStock;
+
     public Product() {
     }
 
@@ -32,6 +41,21 @@ public class Product {
         this.ticketText = ticketText;
         this.buttonColor = buttonColor;
         this.advancedPrint = advancedPrint;
+        this.manageStock = false;
+        this.stockQuantity = 0;
+    }
+
+    // Extended constructor
+    public Product(String name, double price, String category, String ticketText, String buttonColor, String advancedPrint, String imagePath, int stockQuantity, boolean manageStock) {
+        this.name = name;
+        this.price = price;
+        this.category = category;
+        this.ticketText = ticketText;
+        this.buttonColor = buttonColor;
+        this.advancedPrint = advancedPrint;
+        this.imagePath = imagePath;
+        this.stockQuantity = stockQuantity;
+        this.manageStock = manageStock;
     }
 
     public String getName() {
@@ -82,15 +106,41 @@ public class Product {
         this.advancedPrint = advancedPrint;
     }
 
+    public String getImagePath() {
+        return imagePath;
+    }
+
+    public void setImagePath(String imagePath) {
+        this.imagePath = imagePath;
+    }
+
+    public int getStockQuantity() {
+        return stockQuantity;
+    }
+
+    public void setStockQuantity(int stockQuantity) {
+        this.stockQuantity = stockQuantity;
+    }
+
+    public void decreaseStock(int qty) {
+        this.stockQuantity -= qty;
+    }
+
+    public boolean isManageStock() {
+        return manageStock;
+    }
+
+    public void setManageStock(boolean manageStock) {
+        this.manageStock = manageStock;
+    }
+
     @Override
     public String toString() {
         return "Product{" +
                 "name='" + name + '\'' +
                 ", price=" + price +
                 ", category='" + category + '\'' +
-                ", ticketText='" + ticketText + '\'' +
-                ", buttonColor='" + buttonColor + '\'' +
-                ", advancedPrint='" + advancedPrint + '\'' +
+                ", stock=" + stockQuantity +
                 '}';
     }
 }

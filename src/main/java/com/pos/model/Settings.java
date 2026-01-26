@@ -1,6 +1,8 @@
 package com.pos.model;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.pos.util.DateUtils;
+
 import java.util.List;
 import java.util.Map;
 import java.util.ArrayList;
@@ -71,10 +73,40 @@ public class Settings {
     @JsonProperty("promo_codes")
     private Map<String, PromoCode> promoCodes = new HashMap<>();
 
+    // --- New Features ---
+    @JsonProperty("fortune_enabled")
+    private boolean fortuneEnabled = false;
+
+    @JsonProperty("fortune_interval")
+    private int fortuneInterval = 50;
+
+    @JsonProperty("fortune_counter")
+    private int fortuneCounter = 0;
+
+    @JsonProperty("fortune_promo_code")
+    private String fortunePromoCode = "WINNER";
+
+    @JsonProperty("current_business_date")
+    private String currentBusinessDate;
+
     public Settings() {
         receiptNotes.add("Grazie e buona serata!");
         tagTemplates.add(new TagTemplate("Talloncino Cucina", "RITIRO CUCINA"));
         tagTemplates.add(new TagTemplate("Talloncino Bar", "RITIRO BAR"));
+        // Initialize business date to today if creating new settings
+        this.currentBusinessDate = DateUtils.todayFile();
+    }
+
+    // Ensure business date is initialized if loaded from old JSON
+    public String getCurrentBusinessDate() {
+        if (currentBusinessDate == null || currentBusinessDate.isEmpty()) {
+            currentBusinessDate = DateUtils.todayFile();
+        }
+        return currentBusinessDate;
+    }
+
+    public void setCurrentBusinessDate(String currentBusinessDate) {
+        this.currentBusinessDate = currentBusinessDate;
     }
 
     // Getters and Setters
@@ -142,6 +174,18 @@ public class Settings {
     public Map<String, PromoCode> getPromoCodes() { return promoCodes; }
     public void setPromoCodes(Map<String, PromoCode> promoCodes) { this.promoCodes = promoCodes; }
 
+    public boolean isFortuneEnabled() { return fortuneEnabled; }
+    public void setFortuneEnabled(boolean fortuneEnabled) { this.fortuneEnabled = fortuneEnabled; }
+
+    public int getFortuneInterval() { return fortuneInterval; }
+    public void setFortuneInterval(int fortuneInterval) { this.fortuneInterval = fortuneInterval; }
+
+    public int getFortuneCounter() { return fortuneCounter; }
+    public void setFortuneCounter(int fortuneCounter) { this.fortuneCounter = fortuneCounter; }
+
+    public String getFortunePromoCode() { return fortunePromoCode; }
+    public void setFortunePromoCode(String fortunePromoCode) { this.fortunePromoCode = fortunePromoCode; }
+
     // Inner Classes
 
     public static class TagTemplate {
@@ -171,7 +215,7 @@ public class Settings {
         @JsonProperty("network_ip")
         private String networkIp = "192.168.1.100";
         @JsonProperty("printer_service_name")
-        private String printerServiceName; // For Java javax.print selection
+        private String printerServiceName;
 
         public PrinterConfig() {}
 

@@ -31,6 +31,7 @@ public class DataService {
     private final ObjectMapper objectMapper;
     private final Path dataPath;
     private final Path salesPath;
+    private Settings currentSettings; // Reference to active settings
 
     public DataService() {
         this.objectMapper = new ObjectMapper();
@@ -96,14 +97,22 @@ public class DataService {
             LOGGER.info("Settings file not found, creating default.");
             Settings defaults = new Settings();
             saveSettings(defaults);
+            this.currentSettings = defaults;
             return defaults;
         }
 
         try {
-            return objectMapper.readValue(path.toFile(), Settings.class);
+            this.currentSettings = objectMapper.readValue(path.toFile(), Settings.class);
+            // Ensure business date is set (legacy fix)
+            if (this.currentSettings.getCurrentBusinessDate() == null) {
+                this.currentSettings.setCurrentBusinessDate(DateUtils.todayFile());
+            }
+            return this.currentSettings;
         } catch (IOException e) {
             LOGGER.log(Level.SEVERE, "Error loading settings", e);
-            return new Settings(); // Return default if error
+            Settings defaults = new Settings();
+            this.currentSettings = defaults;
+            return defaults;
         }
     }
 
@@ -111,13 +120,16 @@ public class DataService {
         Path path = dataPath.resolve(SETTINGS_FILE);
         try {
             objectMapper.writeValue(path.toFile(), settings);
+            this.currentSettings = settings;
         } catch (IOException e) {
             LOGGER.log(Level.SEVERE, "Error saving settings", e);
         }
     }
 
     public synchronized void recordSale(Sale sale) {
-        String filename = DateUtils.todayFile() + "-sales.csv";
+        // Use business date from settings if available, else fallback to today
+        String dateStr = (currentSettings != null) ? currentSettings.getCurrentBusinessDate() : DateUtils.todayFile();
+        String filename = dateStr + "-sales.csv";
         Path path = salesPath.resolve(filename);
         boolean isNew = !Files.exists(path);
 
@@ -126,7 +138,6 @@ public class DataService {
                  writer.write("\"timestamp\",\"receipt_id\",\"table_number\",\"item\",\"unit_price\",\"qty\",\"subtotal\",\"payment_method\"\n");
              }
 
-             // Simple CSV escaping and dot-decimal formatting for numbers
              String line = String.format(java.util.Locale.US, "\"%s\",\"%s\",\"%s\",\"%s\",\"%.2f\",\"%d\",\"%.2f\",\"%s\"\n",
                      escape(sale.getTimestamp()),
                      escape(sale.getReceiptId()),
@@ -143,9 +154,9 @@ public class DataService {
         }
     }
 
-    // Daily Report: {TotalRevenue, TotalReceipts, Map<Item, Qty>}
     public DailyStats getDailyStats() {
-        String filename = DateUtils.todayFile() + "-sales.csv";
+        String dateStr = (currentSettings != null) ? currentSettings.getCurrentBusinessDate() : DateUtils.todayFile();
+        String filename = dateStr + "-sales.csv";
         Path path = salesPath.resolve(filename);
 
         DailyStats stats = new DailyStats();
@@ -162,18 +173,15 @@ public class DataService {
             double totalRevenue = 0.0;
 
             for (Sale sale : sales) {
-                // Count unique receipts
                 if (sale.getReceiptId() != null && !sale.getReceiptId().isEmpty()) {
                     uniqueReceipts.add(sale.getReceiptId());
                 }
 
-                // Aggregate Item Quantity
                 String itemName = sale.getItemName();
                 if (itemName != null && !itemName.isEmpty() && !itemName.startsWith("SCONTO")) {
                     itemQuantities.put(itemName, itemQuantities.getOrDefault(itemName, 0) + sale.getQuantity());
                 }
 
-                // Aggregate Revenue
                 totalRevenue += sale.getSubtotal();
             }
 
@@ -188,7 +196,24 @@ public class DataService {
         return stats;
     }
 
-    // Top Sellers: Find top 5 sold items across all sales files
+    // resetBusinessDay: Archive (rename not needed as date changes), Update Date, Save Settings
+    public void resetBusinessDay() {
+        if (currentSettings == null) loadSettings();
+
+        // Simply updating the business date effectively "archives" the old day (as sales go to a new file)
+        // and "clears" daily stats (as getDailyStats reads the new, empty file).
+        String newDate = DateUtils.todayFile();
+        // If the date is the same (e.g. multiple shifts or reset same day), we might want to suffix or just accept it uses the same file?
+        // Prompt says: "The system must NO LONGER use LocalDate.now()... use currentBusinessDate... This prevents automatic reset at midnight."
+        // "Reset... update currentBusinessDate to the new date."
+        // Usually, you reset to *now* (today).
+
+        currentSettings.setCurrentBusinessDate(newDate);
+        saveSettings(currentSettings);
+
+        LOGGER.info("Business Day reset to: " + newDate);
+    }
+
     public List<String> getTopSellers(int limit) {
         Map<String, Integer> globalQuantities = new HashMap<>();
 
@@ -229,7 +254,6 @@ public class DataService {
         return s.replace("\"", "\"\"");
     }
 
-    // Inner class for stats result
     public static class DailyStats {
         private int totalReceipts;
         private double totalRevenue;

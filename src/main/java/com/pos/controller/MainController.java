@@ -138,6 +138,12 @@ public class MainController {
         Button btn = new Button(product.getName() + "\n" + CurrencyFormatter.format(product.getPrice()));
         btn.getStyleClass().add("product-button");
 
+        // Stock Check Visuals (Optional - dim if out of stock?)
+        if (product.isManageStock() && product.getStockQuantity() <= 0) {
+            btn.setDisable(true);
+            btn.setText(product.getName() + "\n(ESAURITO)");
+        }
+
         // Determine Color
         String hexColor = product.getButtonColor();
         if (hexColor == null || hexColor.isEmpty()) {
@@ -179,12 +185,23 @@ public class MainController {
     }
 
     private void addToCart(Product product) {
+        // Stock Check
+        if (product.isManageStock() && product.getStockQuantity() <= 0) {
+            showAlert("Stock Error", "Prodotto esaurito: " + product.getName());
+            return;
+        }
+
         Optional<CartItem> existing = cartItems.stream()
                 .filter(item -> item.getProduct().getName().equals(product.getName()))
                 .findFirst();
 
         if (existing.isPresent()) {
             CartItem item = existing.get();
+            // Check stock for increment
+            if (product.isManageStock() && item.getQuantity() >= product.getStockQuantity()) {
+                 showAlert("Stock Error", "Quantità massima disponibile raggiunta per: " + product.getName());
+                 return;
+            }
             item.incrementQuantity(1);
             cartTable.refresh();
         } else {
@@ -218,6 +235,11 @@ public class MainController {
     private void onQtyInc() {
         CartItem selected = cartTable.getSelectionModel().getSelectedItem();
         if (selected != null) {
+            Product p = selected.getProduct();
+            if (p.isManageStock() && selected.getQuantity() >= p.getStockQuantity()) {
+                showAlert("Stock Error", "Stock insufficiente.");
+                return;
+            }
             selected.incrementQuantity(1);
             cartTable.refresh();
             updateTotals();
@@ -353,12 +375,8 @@ public class MainController {
                      .filter(t -> t.getTitle().equals(title))
                      .findFirst();
              if (tmpl.isPresent()) {
-                 // Create a dummy item to print
                  Product p = new Product(tmpl.get().getText(), 0, "Tag", tmpl.get().getText(), "", "[]");
                  CartItem item = new CartItem(p, 1);
-
-                 // Reuse printReceipt logic or ideally have a specific printTag method in service
-                 // For now, we print a receipt with just this item and 0 cost
                  printService.printReceipt("TAG", Collections.singletonList(item), 0, 0, "");
                  showAlert("Successo", "Talloncino inviato alla stampante.");
              }
@@ -370,7 +388,7 @@ public class MainController {
         DataService.DailyStats stats = dataService.getDailyStats();
 
         StringBuilder sb = new StringBuilder();
-        sb.append("Report Giornaliero: ").append(DateUtils.todayFile()).append("\n\n");
+        sb.append("Report Giornaliero (Data Business: ").append(settings.getCurrentBusinessDate()).append(")\n\n");
         sb.append("Totale Scontrini: ").append(stats.getTotalReceipts()).append("\n");
         sb.append("Totale Incasso: ").append(CurrencyFormatter.format(stats.getTotalRevenue())).append("\n");
         sb.append("--------------------------------\n");
@@ -409,6 +427,7 @@ public class MainController {
         String receiptId = generateReceiptId();
         String timestamp = DateUtils.nowIso();
 
+        // 1. Record Sale and Decrease Stock
         for (CartItem item : cartItems) {
             Sale sale = new Sale(
                     timestamp,
@@ -421,7 +440,16 @@ public class MainController {
                     method
             );
             dataService.recordSale(sale);
+
+            // Decrease stock
+            Product p = item.getProduct();
+            if (p.isManageStock()) {
+                p.decreaseStock(item.getQuantity());
+            }
         }
+
+        // Save Updated Products (Stock)
+        dataService.saveProducts(allProducts);
 
         if (discountAmount > 0) {
              Sale discountSale = new Sale(
@@ -437,12 +465,34 @@ public class MainController {
             dataService.recordSale(discountSale);
         }
 
+        // 2. Print Receipt
         printService.printReceipt(receiptId, new ArrayList<>(cartItems), total, discountAmount, "");
+
+        // 3. Fortune Logic
+        if (settings.isFortuneEnabled()) {
+            int counter = settings.getFortuneCounter() + 1;
+            settings.setFortuneCounter(counter);
+            if (counter >= settings.getFortuneInterval()) {
+                // Winner!
+                printCoupon(settings.getFortunePromoCode());
+                settings.setFortuneCounter(0);
+                showAlert("VINCITORE!", "Congratulazioni! Hai vinto un coupon: " + settings.getFortunePromoCode());
+            }
+            dataService.saveSettings(settings);
+        }
 
         clearCartState();
         refreshFavorites();
+        refreshProductGrid(allProducts); // Refresh to update stock availability/labels
 
         showAlert("Successo", "Vendita registrata e stampa inviata.");
+    }
+
+    private void printCoupon(String code) {
+        // Quick Hack: use printService to print a pseudo-receipt
+        Product p = new Product("COUPON VINCENTE", 0, "Promo", "HAI VINTO!", "", "[]");
+        CartItem item = new CartItem(p, 1);
+        printService.printReceipt("WIN", Collections.singletonList(item), 0, 0, "Codice: " + code);
     }
 
     private void updateTotals() {
@@ -484,7 +534,9 @@ public class MainController {
     }
 
     private String generateReceiptId() {
-        return DateUtils.todayFile().replace("-", "") + "-" + (System.currentTimeMillis() % 10000);
+        // Use business date for ID prefix
+        String datePart = settings.getCurrentBusinessDate().replace("-", "");
+        return datePart + "-" + (System.currentTimeMillis() % 10000);
     }
 
     private boolean confirmAction(String title, String content) {
@@ -532,9 +584,11 @@ public class MainController {
 
     @FXML
     private void resetDailySales() {
-        if (confirmAction("Reset", "Sei sicuro di voler azzerare le vendite di oggi?")) {
-            // Logic to delete/reset today's file would go here
-            showAlert("Coming soon...", "Funzionalità di reset non ancora implementata.");
+        if (confirmAction("Reset Manuale", "Vuoi chiudere la giornata e resettare le vendite?\nQuesto imposterà la data di business a OGGI.")) {
+            dataService.resetBusinessDay();
+            showAlert("Reset Completato", "La giornata è stata resettata. Data corrente: " + settings.getCurrentBusinessDate());
+            clearCartState();
+            // Refresh report logic if needed
         }
     }
 
@@ -575,6 +629,6 @@ public class MainController {
 
     @FXML
     private void showInfo() {
-        showAlert("Info", "POS System JavaFX Port\nVersione 1.0");
+        showAlert("Info", "POS System JavaFX Port\nVersione 1.1 - Pro");
     }
 }
