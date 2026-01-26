@@ -19,6 +19,7 @@ import java.util.*;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class DataService {
 
@@ -27,11 +28,13 @@ public class DataService {
     private static final String SALES_DIR = "sales";
     private static final String PRODUCTS_FILE = "products.csv";
     private static final String SETTINGS_FILE = "settings.json";
+    private static final String IMAGES_DIR = "images";
 
     private final ObjectMapper objectMapper;
     private final Path dataPath;
     private final Path salesPath;
-    private Settings currentSettings; // Reference to active settings
+    private final Path imagesPath;
+    private Settings currentSettings;
 
     public DataService() {
         this.objectMapper = new ObjectMapper();
@@ -39,6 +42,7 @@ public class DataService {
 
         this.dataPath = Paths.get(System.getProperty("user.dir"), DATA_DIR);
         this.salesPath = dataPath.resolve(SALES_DIR);
+        this.imagesPath = dataPath.resolve(IMAGES_DIR);
 
         ensureDirectories();
     }
@@ -47,9 +51,14 @@ public class DataService {
         try {
             if (!Files.exists(dataPath)) Files.createDirectories(dataPath);
             if (!Files.exists(salesPath)) Files.createDirectories(salesPath);
+            if (!Files.exists(imagesPath)) Files.createDirectories(imagesPath);
         } catch (IOException e) {
             LOGGER.log(Level.SEVERE, "Could not create data directories", e);
         }
+    }
+
+    public Path getImagesPath() {
+        return imagesPath;
     }
 
     public List<Product> loadProducts() {
@@ -103,7 +112,6 @@ public class DataService {
 
         try {
             this.currentSettings = objectMapper.readValue(path.toFile(), Settings.class);
-            // Ensure business date is set (legacy fix)
             if (this.currentSettings.getCurrentBusinessDate() == null) {
                 this.currentSettings.setCurrentBusinessDate(DateUtils.todayFile());
             }
@@ -127,7 +135,6 @@ public class DataService {
     }
 
     public synchronized void recordSale(Sale sale) {
-        // Use business date from settings if available, else fallback to today
         String dateStr = (currentSettings != null) ? currentSettings.getCurrentBusinessDate() : DateUtils.todayFile();
         String filename = dateStr + "-sales.csv";
         Path path = salesPath.resolve(filename);
@@ -156,6 +163,10 @@ public class DataService {
 
     public DailyStats getDailyStats() {
         String dateStr = (currentSettings != null) ? currentSettings.getCurrentBusinessDate() : DateUtils.todayFile();
+        return getStatsForDate(dateStr);
+    }
+
+    public DailyStats getStatsForDate(String dateStr) {
         String filename = dateStr + "-sales.csv";
         Path path = salesPath.resolve(filename);
 
@@ -196,21 +207,33 @@ public class DataService {
         return stats;
     }
 
-    // resetBusinessDay: Archive (rename not needed as date changes), Update Date, Save Settings
+    public List<Sale> getAllSales() {
+        List<Sale> allSales = new ArrayList<>();
+        try (Stream<Path> paths = Files.list(salesPath)) {
+            paths.filter(p -> p.toString().endsWith("-sales.csv"))
+                 .sorted(Comparator.comparing(Path::getFileName))
+                 .forEach(path -> {
+                     try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+                         List<Sale> sales = new CsvToBeanBuilder<Sale>(reader)
+                                 .withType(Sale.class)
+                                 .build()
+                                 .parse();
+                         allSales.addAll(sales);
+                     } catch (Exception e) {
+                         LOGGER.log(Level.WARNING, "Error reading sales file: " + path, e);
+                     }
+                 });
+        } catch (IOException e) {
+            LOGGER.log(Level.SEVERE, "Error listing sales files", e);
+        }
+        return allSales;
+    }
+
     public void resetBusinessDay() {
         if (currentSettings == null) loadSettings();
-
-        // Simply updating the business date effectively "archives" the old day (as sales go to a new file)
-        // and "clears" daily stats (as getDailyStats reads the new, empty file).
         String newDate = DateUtils.todayFile();
-        // If the date is the same (e.g. multiple shifts or reset same day), we might want to suffix or just accept it uses the same file?
-        // Prompt says: "The system must NO LONGER use LocalDate.now()... use currentBusinessDate... This prevents automatic reset at midnight."
-        // "Reset... update currentBusinessDate to the new date."
-        // Usually, you reset to *now* (today).
-
         currentSettings.setCurrentBusinessDate(newDate);
         saveSettings(currentSettings);
-
         LOGGER.info("Business Day reset to: " + newDate);
     }
 
@@ -243,7 +266,7 @@ public class DataService {
         }
 
         return globalQuantities.entrySet().stream()
-                .sorted((e1, e2) -> e2.getValue().compareTo(e1.getValue())) // Descending
+                .sorted((e1, e2) -> e2.getValue().compareTo(e1.getValue()))
                 .limit(limit)
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toList());

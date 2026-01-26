@@ -574,12 +574,14 @@ public class MainController {
 
     @FXML
     private void showSalesHistory() {
-        showAlert("Coming soon...", "Storico vendite non ancora implementato.");
+        openWindow("/com/pos/view/sales-history-view.fxml", "Storico Vendite");
     }
 
     @FXML
     private void reprintOrders() {
-        showAlert("Coming soon...", "Ristampa ordini non ancora implementata.");
+        // Reuse Sales History window or specific Today window.
+        // For simplicity, let's open Sales History as it shows all sales including today.
+        showSalesHistory();
     }
 
     @FXML
@@ -588,13 +590,12 @@ public class MainController {
             dataService.resetBusinessDay();
             showAlert("Reset Completato", "La giornata è stata resettata. Data corrente: " + settings.getCurrentBusinessDate());
             clearCartState();
-            // Refresh report logic if needed
         }
     }
 
     @FXML
     private void openAdvancedPriceList() {
-        showAlert("Coming soon...", "Gestione listino avanzata non ancora implementata.");
+        openWindow("/com/pos/view/product-editor-view.fxml", "Gestione Listino");
     }
 
     @FXML
@@ -604,7 +605,21 @@ public class MainController {
 
     @FXML
     private void editAdvancedOptions() {
-        showAlert("Coming soon...", "Opzioni avanzate non ancora implementate.");
+        openWindow("/com/pos/view/settings-view.fxml", "Impostazioni");
+    }
+
+    private void openWindow(String fxmlPath, String title) {
+        try {
+            javafx.fxml.FXMLLoader loader = new javafx.fxml.FXMLLoader(getClass().getResource(fxmlPath));
+            javafx.scene.Parent root = loader.load();
+            Stage stage = new Stage();
+            stage.setTitle(title);
+            stage.setScene(new javafx.scene.Scene(root));
+            stage.show();
+        } catch (IOException e) {
+            e.printStackTrace();
+            showAlert("Errore", "Impossibile aprire la finestra: " + e.getMessage());
+        }
     }
 
     @FXML

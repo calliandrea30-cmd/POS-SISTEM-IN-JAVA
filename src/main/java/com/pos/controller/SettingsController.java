@@ -1,0 +1,94 @@
+package com.pos.controller;
+
+import com.pos.model.Settings;
+import com.pos.service.DataService;
+import javafx.fxml.FXML;
+import javafx.scene.control.*;
+import javafx.stage.Stage;
+
+public class SettingsController {
+
+    @FXML private TextField receiptTitleField;
+    @FXML private TextArea receiptNotesArea;
+
+    @FXML private RadioButton rbStandard;
+    @FXML private RadioButton rbNetwork;
+    @FXML private ToggleGroup printerGroup;
+    @FXML private TextField printerNameField;
+    @FXML private TextField printerIpField;
+
+    @FXML private CheckBox fortuneEnableCheck;
+    @FXML private Spinner<Integer> fortuneFrequencySpinner;
+    @FXML private TextField fortuneCodeField;
+
+    private final DataService dataService = new DataService();
+    private Settings settings;
+
+    @FXML
+    public void initialize() {
+        settings = dataService.loadSettings();
+        populateFields();
+
+        fortuneFrequencySpinner.setValueFactory(new SpinnerValueFactory.IntegerSpinnerValueFactory(1, 1000, 50));
+    }
+
+    private void populateFields() {
+        // General
+        receiptTitleField.setText(settings.getReceiptTitle());
+        receiptNotesArea.setText(String.join("\n", settings.getReceiptNotes()));
+
+        // Printer
+        Settings.PrinterConfig pc = settings.getPrinterConfig();
+        if ("network".equals(pc.getType())) {
+            rbNetwork.setSelected(true);
+        } else {
+            rbStandard.setSelected(true);
+        }
+        printerNameField.setText(pc.getPrinterServiceName());
+        printerIpField.setText(pc.getNetworkIp());
+
+        // Fortune
+        fortuneEnableCheck.setSelected(settings.isFortuneEnabled());
+        fortuneFrequencySpinner.getValueFactory().setValue(settings.getFortuneInterval());
+        fortuneCodeField.setText(settings.getFortunePromoCode());
+    }
+
+    @FXML
+    private void handleResetBusinessDay() {
+        // Confirm handled in button action or here?
+        // Let's ask confirmation
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION, "Sei sicuro di voler resettare la giornata?", ButtonType.YES, ButtonType.NO);
+        alert.showAndWait().ifPresent(response -> {
+            if (response == ButtonType.YES) {
+                dataService.resetBusinessDay();
+                Alert info = new Alert(Alert.AlertType.INFORMATION, "Reset eseguito.");
+                info.showAndWait();
+            }
+        });
+    }
+
+    @FXML
+    private void handleSave() {
+        settings.setReceiptTitle(receiptTitleField.getText());
+        // Split lines
+        settings.setReceiptNotes(java.util.Arrays.asList(receiptNotesArea.getText().split("\\n")));
+
+        Settings.PrinterConfig pc = settings.getPrinterConfig();
+        pc.setType(rbNetwork.isSelected() ? "network" : "standard");
+        pc.setPrinterServiceName(printerNameField.getText());
+        pc.setNetworkIp(printerIpField.getText());
+        settings.setPrinterConfig(pc);
+
+        settings.setFortuneEnabled(fortuneEnableCheck.isSelected());
+        settings.setFortuneInterval(fortuneFrequencySpinner.getValue());
+        settings.setFortunePromoCode(fortuneCodeField.getText());
+
+        dataService.saveSettings(settings);
+        closeWindow();
+    }
+
+    @FXML
+    private void closeWindow() {
+        ((Stage) receiptTitleField.getScene().getWindow()).close();
+    }
+}
