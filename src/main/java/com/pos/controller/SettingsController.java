@@ -27,10 +27,11 @@ public class SettingsController {
 
     @FXML
     public void initialize() {
+        // FIX: Initialize Spinners first!
+        fortuneFrequencySpinner.setValueFactory(new SpinnerValueFactory.IntegerSpinnerValueFactory(1, 1000, 50));
+
         settings = dataService.loadSettings();
         populateFields();
-
-        fortuneFrequencySpinner.setValueFactory(new SpinnerValueFactory.IntegerSpinnerValueFactory(1, 1000, 50));
     }
 
     private void populateFields() {
@@ -50,6 +51,7 @@ public class SettingsController {
 
         // Fortune
         fortuneEnableCheck.setSelected(settings.isFortuneEnabled());
+        // Safe to set value now
         fortuneFrequencySpinner.getValueFactory().setValue(settings.getFortuneInterval());
         fortuneCodeField.setText(settings.getFortunePromoCode());
     }

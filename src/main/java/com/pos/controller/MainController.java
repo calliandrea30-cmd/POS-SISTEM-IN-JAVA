@@ -55,23 +55,22 @@ public class MainController {
     private double discountAmount = 0.0;
     private String promoApplied = null;
 
-    // Category Colors Map (from Python)
+    // Category Colors Map
     private static final Map<String, String> CATEGORY_HEX_DEFAULTS = new HashMap<>();
     static {
-        CATEGORY_HEX_DEFAULTS.put("Cucina", "#FF6B6B"); // Red
-        CATEGORY_HEX_DEFAULTS.put("Bar", "#4ECDC4");    // Turquoise
-        CATEGORY_HEX_DEFAULTS.put("Bevande", "#45B7D1"); // Blue
-        CATEGORY_HEX_DEFAULTS.put("Dolci", "#F7DC6F");   // Yellow
-        CATEGORY_HEX_DEFAULTS.put("Antipasti", "#BB8FCE"); // Purple
-        CATEGORY_HEX_DEFAULTS.put("Primi", "#F1948A");   // Pink
-        CATEGORY_HEX_DEFAULTS.put("Secondi", "#82E0AA"); // Light Green
-        CATEGORY_HEX_DEFAULTS.put("Contorni", "#F8C471"); // Orange
-        CATEGORY_HEX_DEFAULTS.put("Vari", "#AED6F1");    // Light Blue
-        CATEGORY_HEX_DEFAULTS.put("Default", "#E8E8E8"); // Gray
+        CATEGORY_HEX_DEFAULTS.put("Cucina", "#FF6B6B");
+        CATEGORY_HEX_DEFAULTS.put("Bar", "#4ECDC4");
+        CATEGORY_HEX_DEFAULTS.put("Bevande", "#45B7D1");
+        CATEGORY_HEX_DEFAULTS.put("Dolci", "#F7DC6F");
+        CATEGORY_HEX_DEFAULTS.put("Antipasti", "#BB8FCE");
+        CATEGORY_HEX_DEFAULTS.put("Primi", "#F1948A");
+        CATEGORY_HEX_DEFAULTS.put("Secondi", "#82E0AA");
+        CATEGORY_HEX_DEFAULTS.put("Contorni", "#F8C471");
+        CATEGORY_HEX_DEFAULTS.put("Vari", "#AED6F1");
+        CATEGORY_HEX_DEFAULTS.put("Default", "#E8E8E8");
     }
 
     public MainController() {
-        // Initialize services
         this.dataService = new DataService();
         this.settings = dataService.loadSettings();
         this.printService = new PrintService(settings);
@@ -99,11 +98,9 @@ public class MainController {
     private void refreshProductGrid(List<Product> products) {
         categoryTabPane.getTabs().clear();
 
-        // Group products by category
         Map<String, List<Product>> productsByCategory = products.stream()
                 .collect(Collectors.groupingBy(p -> p.getCategory() != null && !p.getCategory().isEmpty() ? p.getCategory() : "Vari"));
 
-        // Sort categories
         List<String> sortedCategories = new ArrayList<>(productsByCategory.keySet());
         Collections.sort(sortedCategories);
 
@@ -388,17 +385,6 @@ public class MainController {
 
     @FXML
     private void onPrintManualTag() {
-        // ... (previous impl for manual tag via settings list)
-        // Just calling editTags() if no direct print logic is desired here,
-        // OR using the choice dialog logic again. The previous step replaced logic with editTags() call?
-        // Ah, the previous step REPLACED 'onPrintManualTag' FXML binding with 'editTags'.
-        // But the method might still exist or need renaming.
-        // The user asked to "Rewrite onPrintManualTag" previously.
-        // Now I have 'editTags' for the menu.
-        // Let's implement 'editTags' to open the editor.
-        // And if there's a button for 'Stampa Talloncino Manuale' in the cart view, it likely points to 'onPrintManualTag'.
-        // So I need both: one for editor (Menu), one for action (Button).
-
         List<Settings.TagTemplate> templates = settings.getTagTemplates();
         if (templates.isEmpty()) {
             showAlert("Info", "Nessun template talloncino configurato.");
@@ -427,7 +413,6 @@ public class MainController {
 
     @FXML
     public void showDailyReport() {
-        // ... (as before, but using printService.printDailyReport maybe?)
         DataService.DailyStats stats = dataService.getDailyStats();
 
         StringBuilder sb = new StringBuilder();
@@ -548,7 +533,7 @@ public class MainController {
         refreshFavorites();
         refreshProductGrid(allProducts);
 
-        // showAlert("Successo", "Vendita registrata e stampa inviata."); // Reduce spam?
+        // showAlert("Successo", "Vendita registrata e stampa inviata."); // Reduce spam
     }
 
     private void updateTotals() {

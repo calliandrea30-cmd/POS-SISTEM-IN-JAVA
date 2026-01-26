@@ -11,7 +11,7 @@ module com.pos {
 
     opens com.pos to javafx.fxml;
     opens com.pos.controller to javafx.fxml;
-    opens com.pos.model to com.fasterxml.jackson.databind, com.opencsv;
+    opens com.pos.model;
 
     exports com.pos;
     exports com.pos.model;
