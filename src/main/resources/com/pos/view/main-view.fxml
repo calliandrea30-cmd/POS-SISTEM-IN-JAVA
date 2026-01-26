@@ -52,7 +52,7 @@
                   <SeparatorMenuItem mnemonicParsing="false" />
                   <MenuItem mnemonicParsing="false" onAction="#editAdvancedOptions" text="Opzioni Avanzate..." />
                   <MenuItem mnemonicParsing="false" onAction="#openReceiptEditor" text="Editor Scontrini Avanzato..." />
-                  <MenuItem mnemonicParsing="false" onAction="#onPrintManualTag" text="Modifica Talloncini Manuali" />
+                  <MenuItem mnemonicParsing="false" onAction="#editTags" text="Modifica Talloncini Manuali" />
                   <MenuItem mnemonicParsing="false" onAction="#editPromoCodes" text="Gestisci Codici Promo..." />
                   <SeparatorMenuItem mnemonicParsing="false" />
                   <MenuItem mnemonicParsing="false" onAction="#setManagementPassword" text="Imposta Password Gestione..." />

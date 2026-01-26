@@ -624,12 +624,17 @@ public class MainController {
 
     @FXML
     private void openReceiptEditor() {
-        showAlert("Coming soon...", "Editor scontrini non ancora implementato.");
+        openWindow("/com/pos/view/receipt-editor-view.fxml", "Editor Scontrini");
     }
 
     @FXML
     private void editPromoCodes() {
-        showAlert("Coming soon...", "Gestione codici promo non ancora implementata.");
+        openWindow("/com/pos/view/promo-editor-view.fxml", "Gestione Promo");
+    }
+
+    @FXML
+    private void editTags() {
+        openWindow("/com/pos/view/tag-editor-view.fxml", "Modifica Talloncini");
     }
 
     @FXML

@@ -11,11 +11,15 @@ import javax.print.attribute.HashPrintRequestAttributeSet;
 import javax.print.attribute.PrintRequestAttributeSet;
 import javax.print.attribute.standard.Copies;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.Base64;
+import java.awt.image.BufferedImage;
+import javax.imageio.ImageIO;
 
 public class PrintService {
 
@@ -28,12 +32,14 @@ public class PrintService {
 
     public void printReceipt(String receiptId, List<CartItem> items, double total, double discount, String tableNumber) {
         Settings.PrinterConfig config = settings.getPrinterConfig();
-        String printerName = config.getPrinterServiceName(); // We need to add this to settings logic if not present, usually defaults to default printer
 
+        // If network printer, implementation would differ (socket), but for now we focus on standard
+        // For standard printer via javax.print
+
+        String printerName = config.getPrinterServiceName();
         javax.print.PrintService printService = findPrintService(printerName);
         if (printService == null) {
-            LOGGER.warning("Printer not found or no default printer: " + printerName);
-            // Fallback to default or error
+            LOGGER.warning("Printer not found: " + printerName);
             printService = PrintServiceLookup.lookupDefaultPrintService();
             if (printService == null) {
                 LOGGER.severe("No print service available.");
@@ -72,10 +78,15 @@ public class PrintService {
                 EscPosBuilder builder = new EscPosBuilder();
                 builder.init();
                 builder.alignCenter();
-                builder.text(" \n"); // Spacer
+                builder.text(" \n");
 
                 builder.text("================================\n");
-                builder.setTextSize(2, 2);
+
+                // Font Size from settings (1-4)
+                int size = settings.getReceiptFontSize();
+                // Individual tickets usually big
+                builder.setTextSize(size + 1, size + 1); // Make slightly bigger than base
+
                 builder.text(ticketText + "\n");
                 builder.setTextSize(1, 1);
 
@@ -97,13 +108,38 @@ public class PrintService {
         EscPosBuilder builder = new EscPosBuilder();
         builder.init();
 
+        // Logo
+        if (settings.isReceiptUseLogo() && settings.getReceiptLogoBase64() != null) {
+            try {
+                byte[] imgBytes = Base64.getDecoder().decode(settings.getReceiptLogoBase64());
+                java.io.ByteArrayInputStream bis = new java.io.ByteArrayInputStream(imgBytes);
+                BufferedImage img = ImageIO.read(bis);
+                if (img != null) {
+                    builder.alignCenter();
+                    // Basic rasterization or bit image would go here.
+                    // Implementing full ESC/POS image algorithm is complex.
+                    // Placeholder:
+                    builder.text("[LOGO]\n");
+                }
+            } catch (Exception e) {
+                LOGGER.warning("Error processing logo: " + e.getMessage());
+            }
+        }
+
         // Header
-        builder.alignCenter();
+        // Alignment
+        if ("left".equals(settings.getReceiptTextAlign())) builder.alignLeft();
+        else if ("right".equals(settings.getReceiptTextAlign())) builder.alignRight();
+        else builder.alignCenter();
+
         if (settings.isReceiptUseBoldTitle()) builder.setBold(true);
-        // Note: Generic ESC/POS doesn't always support fonts easily without specific commands, assume standard font A
-        builder.setTextSize(1, 1);
+
+        int fontSize = settings.getReceiptFontSize(); // 1-4 multiplier
+        builder.setTextSize(fontSize, fontSize);
+
         builder.text(settings.getReceiptTitle() + "\n");
         builder.setBold(false);
+        builder.setTextSize(1, 1); // Reset
 
         builder.text("================================\n");
         builder.alignLeft();
@@ -118,7 +154,7 @@ public class PrintService {
         // Items
         for (CartItem item : items) {
             String name = item.getProduct().getName();
-            if (name.length() > 20) name = name.substring(0, 20); // truncate for simple layout
+            if (name.length() > 20) name = name.substring(0, 20);
 
             String line1 = String.format("%-20s\n", name);
             String line2 = String.format("  %d x %s = %s\n",
@@ -139,7 +175,7 @@ public class PrintService {
         }
 
         builder.setBold(true);
-        builder.setTextSize(1, 2); // Double Height
+        builder.setTextSize(1, 2);
         builder.text(String.format("TOTALE:    %s\n", CurrencyFormatter.format(total)));
         builder.setTextSize(1, 1);
         builder.setBold(false);
@@ -162,7 +198,6 @@ public class PrintService {
         DocFlavor flavor = DocFlavor.BYTE_ARRAY.AUTOSENSE;
         Doc doc = new SimpleDoc(bytes, flavor, null);
         PrintRequestAttributeSet attrs = new HashPrintRequestAttributeSet();
-        // attrs.add(new Copies(1)); // Default is 1
         job.print(doc, attrs);
     }
 
@@ -204,22 +239,22 @@ public class PrintService {
 
         public void setTextSize(int widthMultiplier, int heightMultiplier) {
             // GS ! n
-            // 0-3 bits = height, 4-7 bits = width
-            // multipliers are 1-8. n = (width-1)*16 + (height-1)
+            if (widthMultiplier > 8) widthMultiplier = 8;
+            if (heightMultiplier > 8) heightMultiplier = 8;
+            if (widthMultiplier < 1) widthMultiplier = 1;
+            if (heightMultiplier < 1) heightMultiplier = 1;
+
             int n = ((widthMultiplier - 1) << 4) | (heightMultiplier - 1);
             write(0x1D, 0x21, n);
         }
 
         public void text(String text) {
             try {
-                // CP437 or similar is common for thermal printers, but UTF-8 might work depending on driver/printer.
-                // Safest is often CP437 or ISO-8859-1. Let's try ISO-8859-1 or CP437.
-                // Modern printers might support UTF-8.
-                // For now, let's use default platform encoding or standardizes on ISO-8859-1/CP850 if needed.
-                // The requirements say "send RAW bytes".
-                buffer.write(text.getBytes(StandardCharsets.ISO_8859_1)); // Common for thermal printers
+                // Using CP437 for standard thermal printers
+                buffer.write(text.getBytes("CP437"));
             } catch (IOException e) {
-                // should not happen with byte array stream
+                // Fallback
+                try { buffer.write(text.getBytes()); } catch (Exception ex) {}
             }
         }
 
