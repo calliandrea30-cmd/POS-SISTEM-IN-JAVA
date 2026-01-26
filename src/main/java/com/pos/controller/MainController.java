@@ -23,7 +23,6 @@ import javafx.stage.Stage;
 
 import java.io.File;
 import java.io.IOException;
-import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -137,14 +136,14 @@ public class MainController {
         Button btn = new Button(product.getName() + "\n" + CurrencyFormatter.format(product.getPrice()));
         btn.getStyleClass().add("product-button");
 
-        // Image Handling
+        // Image Handling (Fix: check path and display on TOP)
         if (product.getImagePath() != null && !product.getImagePath().isEmpty()) {
             try {
                 File imgFile = dataService.getImagesPath().resolve(product.getImagePath()).toFile();
                 if (imgFile.exists()) {
                     ImageView iv = new ImageView(new Image(imgFile.toURI().toString()));
-                    iv.setFitWidth(50);
-                    iv.setFitHeight(50);
+                    iv.setFitWidth(60);
+                    iv.setFitHeight(60);
                     iv.setPreserveRatio(true);
                     btn.setGraphic(iv);
                     btn.setContentDisplay(ContentDisplay.TOP);
@@ -385,6 +384,12 @@ public class MainController {
 
     @FXML
     private void onPrintManualTag() {
+        // Reusing onPrintManualTag for backward compatibility if FXML calls it
+        // Or if we need a direct action.
+        // If FXML was updated to editTags, this might not be called from menu, but from button?
+        // The Cart View button calls "onPrintManualTag" (see main-view.fxml)
+        // Menu item calls "editTags" (see main-view.fxml updated in previous turn)
+
         List<Settings.TagTemplate> templates = settings.getTagTemplates();
         if (templates.isEmpty()) {
             showAlert("Info", "Nessun template talloncino configurato.");
@@ -426,7 +431,6 @@ public class MainController {
                 .sorted((e1, e2) -> e2.getValue().compareTo(e1.getValue()))
                 .forEach(e -> sb.append(String.format("%-20s : %d\n", e.getKey(), e.getValue())));
 
-        // Ask to print?
         Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
         alert.setTitle("Report Giornaliero");
         alert.setHeaderText("Report Visualizzato");
@@ -532,8 +536,6 @@ public class MainController {
         clearCartState();
         refreshFavorites();
         refreshProductGrid(allProducts);
-
-        // showAlert("Successo", "Vendita registrata e stampa inviata."); // Reduce spam
     }
 
     private void updateTotals() {
@@ -707,6 +709,6 @@ public class MainController {
 
     @FXML
     private void showInfo() {
-        showAlert("Info", "POS System JavaFX Port\nVersione 1.2 - Ultimate");
+        showAlert("Info", "POS System JavaFX Port\nVersione 1.3 - Final");
     }
 }

@@ -10,6 +10,7 @@ import java.util.Optional;
 public class SettingsController {
 
     @FXML private TextField receiptTitleField;
+    @FXML private Spinner<Integer> fontSizeSpinner;
     @FXML private TextArea receiptNotesArea;
 
     @FXML private RadioButton rbStandard;
@@ -28,6 +29,8 @@ public class SettingsController {
     @FXML
     public void initialize() {
         // FIX: Initialize Spinners first!
+        // ValueFactory must be set before setting value in populateFields
+        fontSizeSpinner.setValueFactory(new SpinnerValueFactory.IntegerSpinnerValueFactory(1, 4, 1));
         fortuneFrequencySpinner.setValueFactory(new SpinnerValueFactory.IntegerSpinnerValueFactory(1, 1000, 50));
 
         settings = dataService.loadSettings();
@@ -37,6 +40,9 @@ public class SettingsController {
     private void populateFields() {
         // General
         receiptTitleField.setText(settings.getReceiptTitle());
+        // Handle font size mapping if needed, assuming direct int 1-4
+        fontSizeSpinner.getValueFactory().setValue(settings.getReceiptFontSize());
+
         receiptNotesArea.setText(String.join("\n", settings.getReceiptNotes()));
 
         // Printer
@@ -51,7 +57,6 @@ public class SettingsController {
 
         // Fortune
         fortuneEnableCheck.setSelected(settings.isFortuneEnabled());
-        // Safe to set value now
         fortuneFrequencySpinner.getValueFactory().setValue(settings.getFortuneInterval());
         fortuneCodeField.setText(settings.getFortunePromoCode());
     }
@@ -85,6 +90,7 @@ public class SettingsController {
     @FXML
     private void handleSave() {
         settings.setReceiptTitle(receiptTitleField.getText());
+        settings.setReceiptFontSize(fontSizeSpinner.getValue());
         settings.setReceiptNotes(java.util.Arrays.asList(receiptNotesArea.getText().split("\\n")));
 
         Settings.PrinterConfig pc = settings.getPrinterConfig();

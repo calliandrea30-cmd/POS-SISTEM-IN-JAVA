@@ -41,8 +41,11 @@
             <Label text="Titolo Scontrino:" GridPane.rowIndex="0" />
             <TextField fx:id="receiptTitleField" GridPane.columnIndex="1" GridPane.rowIndex="0" />
 
-            <Label text="Note a pié pagina:" GridPane.rowIndex="1" GridPane.valignment="TOP" />
-            <TextArea fx:id="receiptNotesArea" prefHeight="100.0" GridPane.columnIndex="1" GridPane.rowIndex="1" />
+            <Label text="Dimensione Font:" GridPane.rowIndex="1" />
+            <Spinner fx:id="fontSizeSpinner" editable="true" GridPane.columnIndex="1" GridPane.rowIndex="1" />
+
+            <Label text="Note a pié pagina:" GridPane.rowIndex="2" GridPane.valignment="TOP" />
+            <TextArea fx:id="receiptNotesArea" prefHeight="100.0" GridPane.columnIndex="1" GridPane.rowIndex="2" />
          </GridPane>
       </VBox>
     </Tab>
