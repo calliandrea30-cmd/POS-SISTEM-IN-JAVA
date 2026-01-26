@@ -182,6 +182,8 @@ public class DataService {
             Set<String> uniqueReceipts = new HashSet<>();
             Map<String, Integer> itemQuantities = new HashMap<>();
             double totalRevenue = 0.0;
+            double cashRevenue = 0.0;
+            double posRevenue = 0.0;
 
             for (Sale sale : sales) {
                 if (sale.getReceiptId() != null && !sale.getReceiptId().isEmpty()) {
@@ -194,10 +196,20 @@ public class DataService {
                 }
 
                 totalRevenue += sale.getSubtotal();
+
+                // Split Revenue Logic
+                if ("Contanti".equalsIgnoreCase(sale.getPaymentMethod())) {
+                    cashRevenue += sale.getSubtotal();
+                } else {
+                    // Assumiamo che tutto ciò che non è contanti sia POS/Carta o altro tracciabile
+                    posRevenue += sale.getSubtotal();
+                }
             }
 
             stats.setTotalReceipts(uniqueReceipts.size());
             stats.setTotalRevenue(totalRevenue);
+            stats.setRevenueCash(cashRevenue);
+            stats.setRevenuePos(posRevenue);
             stats.setItemQuantities(itemQuantities);
 
         } catch (Exception e) {
@@ -280,6 +292,8 @@ public class DataService {
     public static class DailyStats {
         private int totalReceipts;
         private double totalRevenue;
+        private double revenueCash;
+        private double revenuePos;
         private Map<String, Integer> itemQuantities = new HashMap<>();
 
         public int getTotalReceipts() { return totalReceipts; }
@@ -287,6 +301,12 @@ public class DataService {
 
         public double getTotalRevenue() { return totalRevenue; }
         public void setTotalRevenue(double totalRevenue) { this.totalRevenue = totalRevenue; }
+
+        public double getRevenueCash() { return revenueCash; }
+        public void setRevenueCash(double revenueCash) { this.revenueCash = revenueCash; }
+
+        public double getRevenuePos() { return revenuePos; }
+        public void setRevenuePos(double revenuePos) { this.revenuePos = revenuePos; }
 
         public Map<String, Integer> getItemQuantities() { return itemQuantities; }
         public void setItemQuantities(Map<String, Integer> itemQuantities) { this.itemQuantities = itemQuantities; }

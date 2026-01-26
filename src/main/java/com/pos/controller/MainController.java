@@ -18,7 +18,6 @@ import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
-import javafx.stage.DirectoryChooser;
 import javafx.stage.Stage;
 
 import java.io.File;
@@ -136,7 +135,7 @@ public class MainController {
         Button btn = new Button(product.getName() + "\n" + CurrencyFormatter.format(product.getPrice()));
         btn.getStyleClass().add("product-button");
 
-        // Image Handling (Fix: check path and display on TOP)
+        // Image Handling
         if (product.getImagePath() != null && !product.getImagePath().isEmpty()) {
             try {
                 File imgFile = dataService.getImagesPath().resolve(product.getImagePath()).toFile();
@@ -307,16 +306,18 @@ public class MainController {
         } else {
             double subtotal = getSubtotal();
 
-            // Check Promo Codes first
-            if (settings.getPromoCodes().containsKey(input.toUpperCase())) {
-                Settings.PromoCode promo = settings.getPromoCodes().get(input.toUpperCase());
+            // Check Promo Codes first (CASE INSENSITIVE)
+            String upperInput = input.toUpperCase().trim();
+            if (settings.getPromoCodes().containsKey(upperInput)) {
+                Settings.PromoCode promo = settings.getPromoCodes().get(upperInput);
                 if ("percent".equalsIgnoreCase(promo.getType())) {
                     discountAmount = subtotal * (promo.getValue() / 100.0);
                 } else {
                     discountAmount = promo.getValue();
                 }
-                promoApplied = input.toUpperCase();
+                promoApplied = upperInput;
                 updateTotals();
+                showAlert("Promo Attiva", "Codice sconto '" + upperInput + "' applicato correttamente!");
                 return;
             }
 
@@ -329,7 +330,7 @@ public class MainController {
                     discountAmount = Double.parseDouble(input.replace(",", ".").replace("€", "").trim());
                 }
             } catch (NumberFormatException e) {
-                showAlert("Errore", "Formato sconto non valido.");
+                showAlert("Errore", "Codice non valido o formato sconto errato.");
                 return;
             }
         }
@@ -384,12 +385,6 @@ public class MainController {
 
     @FXML
     private void onPrintManualTag() {
-        // Reusing onPrintManualTag for backward compatibility if FXML calls it
-        // Or if we need a direct action.
-        // If FXML was updated to editTags, this might not be called from menu, but from button?
-        // The Cart View button calls "onPrintManualTag" (see main-view.fxml)
-        // Menu item calls "editTags" (see main-view.fxml updated in previous turn)
-
         List<Settings.TagTemplate> templates = settings.getTagTemplates();
         if (templates.isEmpty()) {
             showAlert("Info", "Nessun template talloncino configurato.");
@@ -424,6 +419,9 @@ public class MainController {
         sb.append("Report Giornaliero (Data Business: ").append(settings.getCurrentBusinessDate()).append(")\n\n");
         sb.append("Totale Scontrini: ").append(stats.getTotalReceipts()).append("\n");
         sb.append("Totale Incasso: ").append(CurrencyFormatter.format(stats.getTotalRevenue())).append("\n");
+        sb.append("--------------------------------\n");
+        sb.append("Incasso Contanti: ").append(CurrencyFormatter.format(stats.getRevenueCash())).append("\n");
+        sb.append("Incasso POS/Carta: ").append(CurrencyFormatter.format(stats.getRevenuePos())).append("\n");
         sb.append("--------------------------------\n");
         sb.append("Vendite per Articolo:\n");
 
@@ -616,7 +614,7 @@ public class MainController {
 
     @FXML
     private void showSalesHistory() {
-        openWindow("/com/pos/view/sales-history-view.fxml", "Storico Vendite");
+        openWindow("/com/pos/view/sales-history-view.fxml", "Storico Vendite", false);
     }
 
     @FXML
@@ -648,7 +646,12 @@ public class MainController {
 
     @FXML
     private void openAdvancedPriceList() {
-        openWindow("/com/pos/view/product-editor-view.fxml", "Gestione Listino");
+        // Crucial fix: wait for window to close, then reload
+        openWindow("/com/pos/view/product-editor-view.fxml", "Gestione Listino", true);
+
+        // Reload products after editor closes
+        this.allProducts = dataService.loadProducts();
+        refreshProductGrid(this.allProducts);
     }
 
     @FXML
@@ -658,22 +661,22 @@ public class MainController {
 
     @FXML
     private void editAdvancedOptions() {
-        openWindow("/com/pos/view/settings-view.fxml", "Impostazioni");
+        openWindow("/com/pos/view/settings-view.fxml", "Impostazioni", false);
     }
 
     @FXML
     private void openReceiptEditor() {
-        openWindow("/com/pos/view/receipt-editor-view.fxml", "Editor Scontrini");
+        openWindow("/com/pos/view/receipt-editor-view.fxml", "Editor Scontrini", false);
     }
 
     @FXML
     private void editPromoCodes() {
-        openWindow("/com/pos/view/promo-editor-view.fxml", "Gestione Promo");
+        openWindow("/com/pos/view/promo-editor-view.fxml", "Gestione Promo", false);
     }
 
     @FXML
     private void editTags() {
-        openWindow("/com/pos/view/tag-editor-view.fxml", "Modifica Talloncini");
+        openWindow("/com/pos/view/tag-editor-view.fxml", "Modifica Talloncini", false);
     }
 
     @FXML
@@ -688,14 +691,19 @@ public class MainController {
         });
     }
 
-    private void openWindow(String fxmlPath, String title) {
+    private void openWindow(String fxmlPath, String title, boolean wait) {
         try {
             javafx.fxml.FXMLLoader loader = new javafx.fxml.FXMLLoader(getClass().getResource(fxmlPath));
             javafx.scene.Parent root = loader.load();
             Stage stage = new Stage();
             stage.setTitle(title);
             stage.setScene(new javafx.scene.Scene(root));
-            stage.show();
+
+            if (wait) {
+                stage.showAndWait();
+            } else {
+                stage.show();
+            }
         } catch (IOException e) {
             e.printStackTrace();
             showAlert("Errore", "Impossibile aprire la finestra: " + e.getMessage());

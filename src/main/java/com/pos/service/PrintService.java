@@ -124,6 +124,8 @@ public class PrintService {
             builder.alignLeft();
             builder.text("Totale Scontrini: " + stats.getTotalReceipts() + "\n");
             builder.text("Totale Incasso:   " + CurrencyFormatter.format(stats.getTotalRevenue()) + "\n");
+            builder.text("Incasso Contanti: " + CurrencyFormatter.format(stats.getRevenueCash()) + "\n");
+            builder.text("Incasso POS:      " + CurrencyFormatter.format(stats.getRevenuePos()) + "\n");
             builder.text("--------------------------------\n");
             builder.text("Dettaglio Vendite:\n");
 
