@@ -3,7 +3,11 @@
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
+<?import javafx.scene.control.Menu?>
+<?import javafx.scene.control.MenuBar?>
+<?import javafx.scene.control.MenuItem?>
 <?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.SeparatorMenuItem?>
 <?import javafx.scene.control.Tab?>
 <?import javafx.scene.control.TabPane?>
 <?import javafx.scene.control.TableColumn?>
@@ -18,6 +22,51 @@
 <?import javafx.scene.layout.VBox?>
 
 <BorderPane prefHeight="800.0" prefWidth="1200.0" stylesheets="@../../../css/styles.css" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.pos.controller.MainController">
+
+   <top>
+      <MenuBar BorderPane.alignment="CENTER">
+        <menus>
+          <Menu mnemonicParsing="false" text="File">
+            <items>
+              <MenuItem mnemonicParsing="false" onAction="#openDataFolder" text="Apri cartella dati" />
+                  <SeparatorMenuItem mnemonicParsing="false" />
+              <MenuItem mnemonicParsing="false" onAction="#exit" text="Esci" />
+            </items>
+          </Menu>
+          <Menu mnemonicParsing="false" text="Strumenti">
+            <items>
+              <MenuItem mnemonicParsing="false" onAction="#showDailyReport" text="Report di oggi" />
+                  <MenuItem mnemonicParsing="false" onAction="#showSalesHistory" text="Storico vendite..." />
+                  <MenuItem mnemonicParsing="false" onAction="#reprintOrders" text="Ordini di oggi (Ristampa)..." />
+                  <SeparatorMenuItem mnemonicParsing="false" />
+                  <MenuItem mnemonicParsing="false" onAction="#onClearCart" text="Azzera carrello" />
+                  <SeparatorMenuItem mnemonicParsing="false" />
+                  <MenuItem mnemonicParsing="false" onAction="#resetDailySales" text="Reset Vendite Giornaliere" />
+            </items>
+          </Menu>
+          <Menu mnemonicParsing="false" text="Gestione">
+            <items>
+              <MenuItem mnemonicParsing="false" onAction="#onQuickAdd" text="Aggiungi Prodotto Veloce" />
+                  <MenuItem mnemonicParsing="false" onAction="#openAdvancedPriceList" text="Gestione Listino Avanzata" />
+                  <MenuItem mnemonicParsing="false" onAction="#importPriceList" text="Importa listino da CSV..." />
+                  <SeparatorMenuItem mnemonicParsing="false" />
+                  <MenuItem mnemonicParsing="false" onAction="#editAdvancedOptions" text="Opzioni Avanzate..." />
+                  <MenuItem mnemonicParsing="false" onAction="#openReceiptEditor" text="Editor Scontrini Avanzato..." />
+                  <MenuItem mnemonicParsing="false" onAction="#onPrintManualTag" text="Modifica Talloncini Manuali" />
+                  <MenuItem mnemonicParsing="false" onAction="#editPromoCodes" text="Gestisci Codici Promo..." />
+                  <SeparatorMenuItem mnemonicParsing="false" />
+                  <MenuItem mnemonicParsing="false" onAction="#setManagementPassword" text="Imposta Password Gestione..." />
+            </items>
+          </Menu>
+            <Menu mnemonicParsing="false" text="Aiuto">
+               <items>
+                  <MenuItem mnemonicParsing="false" onAction="#showQuickHelp" text="Guida rapida" />
+                  <MenuItem mnemonicParsing="false" onAction="#showInfo" text="Informazioni" />
+               </items>
+            </Menu>
+        </menus>
+      </MenuBar>
+   </top>
 
    <!-- LEFT: Product Grid with Category Tabs -->
    <center>

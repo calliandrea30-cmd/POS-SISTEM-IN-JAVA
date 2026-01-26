@@ -16,7 +16,11 @@ import javafx.fxml.FXML;
 import javafx.scene.control.*;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
+import javafx.stage.DirectoryChooser;
+import javafx.stage.Stage;
 
+import java.io.File;
+import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -101,7 +105,6 @@ public class MainController {
         List<String> sortedCategories = new ArrayList<>(productsByCategory.keySet());
         Collections.sort(sortedCategories);
 
-        // Ensure "Vari" or others are handled gracefully if missing? No, just iterate.
         if (sortedCategories.isEmpty() && !products.isEmpty()) {
             sortedCategories.add("Vari");
             productsByCategory.put("Vari", products);
@@ -113,7 +116,6 @@ public class MainController {
             grid.setHgap(10);
             grid.setVgap(10);
             grid.setPadding(new javafx.geometry.Insets(10));
-            // Make grid transparent so background shows through if needed
             grid.setStyle("-fx-background-color: transparent;");
 
             List<Product> catProducts = productsByCategory.get(category);
@@ -141,11 +143,6 @@ public class MainController {
         if (hexColor == null || hexColor.isEmpty()) {
             hexColor = CATEGORY_HEX_DEFAULTS.getOrDefault(category, CATEGORY_HEX_DEFAULTS.get("Default"));
         }
-
-        // Apply inline style for specific color (overriding CSS class partially or fully)
-        // Need to handle text color contrast (simple logic: dark text for light bg, white for dark)
-        // For simplicity, using white text for darker colors (most categories) and black for lighter (Dolci/Default)
-        // Or check brightness.
 
         String textColor = "white";
         if (hexColor.equalsIgnoreCase("#F7DC6F") || // Dolci
@@ -198,11 +195,9 @@ public class MainController {
 
     private void refreshFavorites() {
         favoritesBox.getChildren().clear();
-        // Get top 5 items from Sales History
-        List<String> topItemNames = dataService.getTopSellers(5); // Implement in DataService
+        List<String> topItemNames = dataService.getTopSellers(5);
 
         if (topItemNames.isEmpty()) {
-            // Fallback to first few products
             topItemNames = allProducts.stream().limit(5).map(Product::getName).collect(Collectors.toList());
         }
 
@@ -292,13 +287,12 @@ public class MainController {
 
     @FXML
     private void onQuickAdd() {
-        // Simple input dialog for Name and Price
         Dialog<Product> dialog = new Dialog<>();
         dialog.setTitle("Aggiungi Prodotto Veloce");
         dialog.setHeaderText("Inserisci dettaglio prodotto");
 
-        ButtonType loginButtonType = new ButtonType("Aggiungi", ButtonBar.ButtonData.OK_DONE);
-        dialog.getDialogPane().getButtonTypes().addAll(loginButtonType, ButtonType.CANCEL);
+        ButtonType addButtonType = new ButtonType("Aggiungi", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().addAll(addButtonType, ButtonType.CANCEL);
 
         javafx.scene.layout.GridPane grid = new javafx.scene.layout.GridPane();
         grid.setHgap(10);
@@ -320,11 +314,11 @@ public class MainController {
         Platform.runLater(nameField::requestFocus);
 
         dialog.setResultConverter(dialogButton -> {
-            if (dialogButton == loginButtonType) {
+            if (dialogButton == addButtonType) {
                 try {
                     String name = nameField.getText();
+                    if (name.isEmpty()) return null;
                     double price = Double.parseDouble(priceField.getText().replace(",", "."));
-                    // Create temporary product
                     return new Product(name, price, "Vari", name.toUpperCase(), "", "[]");
                 } catch (Exception e) {
                     return null;
@@ -339,23 +333,35 @@ public class MainController {
 
     @FXML
     private void onPrintManualTag() {
-        // Implement logic to print a manual tag
-        TextInputDialog dialog = new TextInputDialog("");
+        List<Settings.TagTemplate> templates = settings.getTagTemplates();
+        if (templates.isEmpty()) {
+            showAlert("Info", "Nessun template talloncino configurato.");
+            return;
+        }
+
+        ChoiceDialog<String> dialog = new ChoiceDialog<>(
+                templates.get(0).getTitle(),
+                templates.stream().map(Settings.TagTemplate::getTitle).collect(Collectors.toList())
+        );
         dialog.setTitle("Stampa Talloncino");
-        dialog.setHeaderText("Inserisci testo per il talloncino");
-        dialog.setContentText("Testo:");
+        dialog.setHeaderText("Scegli un talloncino da stampare");
+        dialog.setContentText("Template:");
 
         Optional<String> result = dialog.showAndWait();
-        result.ifPresent(text -> {
-            // Create a dummy cart item just for printing a tag?
-            // Or use PrintService directly if exposed.
-            // For now, let's just make a dummy product and print it as a single ticket?
-            // PrintService needs generic method or we abuse printReceipt.
-            // Let's mimic python logic: create a temp product and print it.
-            // Actually printService.printReceipt expects a list.
-            // Implementation of pure manual tag printing via PrintService would be cleaner if added there.
-            // For now, we can skip or implement a basic workaround.
-            showAlert("Info", "Funzionalità talloncino manuale non ancora collegata al servizio di stampa.");
+        result.ifPresent(title -> {
+             Optional<Settings.TagTemplate> tmpl = templates.stream()
+                     .filter(t -> t.getTitle().equals(title))
+                     .findFirst();
+             if (tmpl.isPresent()) {
+                 // Create a dummy item to print
+                 Product p = new Product(tmpl.get().getText(), 0, "Tag", tmpl.get().getText(), "", "[]");
+                 CartItem item = new CartItem(p, 1);
+
+                 // Reuse printReceipt logic or ideally have a specific printTag method in service
+                 // For now, we print a receipt with just this item and 0 cost
+                 printService.printReceipt("TAG", Collections.singletonList(item), 0, 0, "");
+                 showAlert("Successo", "Talloncino inviato alla stampante.");
+             }
         });
     }
 
@@ -400,7 +406,6 @@ public class MainController {
 
         double total = getTotal();
 
-        // 1. Record Sale
         String receiptId = generateReceiptId();
         String timestamp = DateUtils.nowIso();
 
@@ -408,7 +413,7 @@ public class MainController {
             Sale sale = new Sale(
                     timestamp,
                     receiptId,
-                    "", // Table number placeholder
+                    "",
                     item.getProduct().getName(),
                     item.getUnitPrice(),
                     item.getQuantity(),
@@ -418,7 +423,6 @@ public class MainController {
             dataService.recordSale(sale);
         }
 
-        // Record discount
         if (discountAmount > 0) {
              Sale discountSale = new Sale(
                     timestamp,
@@ -433,10 +437,8 @@ public class MainController {
             dataService.recordSale(discountSale);
         }
 
-        // 2. Print
         printService.printReceipt(receiptId, new ArrayList<>(cartItems), total, discountAmount, "");
 
-        // 3. Clear & Refresh
         clearCartState();
         refreshFavorites();
 
@@ -499,5 +501,80 @@ public class MainController {
         alert.setHeaderText(null);
         alert.setContentText(content);
         alert.showAndWait();
+    }
+
+    // --- Menu Actions ---
+
+    @FXML
+    private void openDataFolder() {
+        try {
+            java.awt.Desktop.getDesktop().open(new File("data"));
+        } catch (IOException e) {
+            showAlert("Errore", "Impossibile aprire la cartella dati.");
+        }
+    }
+
+    @FXML
+    private void exit() {
+        Platform.exit();
+        System.exit(0);
+    }
+
+    @FXML
+    private void showSalesHistory() {
+        showAlert("Coming soon...", "Storico vendite non ancora implementato.");
+    }
+
+    @FXML
+    private void reprintOrders() {
+        showAlert("Coming soon...", "Ristampa ordini non ancora implementata.");
+    }
+
+    @FXML
+    private void resetDailySales() {
+        if (confirmAction("Reset", "Sei sicuro di voler azzerare le vendite di oggi?")) {
+            // Logic to delete/reset today's file would go here
+            showAlert("Coming soon...", "Funzionalità di reset non ancora implementata.");
+        }
+    }
+
+    @FXML
+    private void openAdvancedPriceList() {
+        showAlert("Coming soon...", "Gestione listino avanzata non ancora implementata.");
+    }
+
+    @FXML
+    private void importPriceList() {
+        showAlert("Coming soon...", "Importazione CSV non ancora implementata.");
+    }
+
+    @FXML
+    private void editAdvancedOptions() {
+        showAlert("Coming soon...", "Opzioni avanzate non ancora implementate.");
+    }
+
+    @FXML
+    private void openReceiptEditor() {
+        showAlert("Coming soon...", "Editor scontrini non ancora implementato.");
+    }
+
+    @FXML
+    private void editPromoCodes() {
+        showAlert("Coming soon...", "Gestione codici promo non ancora implementata.");
+    }
+
+    @FXML
+    private void setManagementPassword() {
+        showAlert("Coming soon...", "Impostazione password non ancora implementata.");
+    }
+
+    @FXML
+    private void showQuickHelp() {
+        showAlert("Guida Rapida", "1. Aggiungi prodotti cliccando sui pulsanti.\n2. Usa 'Quick Add' per prodotti vari.\n3. Gestisci il carrello e paga.");
+    }
+
+    @FXML
+    private void showInfo() {
+        showAlert("Info", "POS System JavaFX Port\nVersione 1.0");
     }
 }
