@@ -123,44 +123,13 @@ public class DataService {
         Path path = salesPath.resolve(filename);
         boolean isNew = !Files.exists(path);
 
-        try (Writer writer = Files.newBufferedWriter(path, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
-            // Manually write CSV for sales to control order and header easily, or use OpenCSV
-            // OpenCSV append mode with header handling is tricky.
-            // Let's use OpenCSV but we need to check if header is needed.
-
-            StatefulBeanToCsv<Sale> beanToCsv = new StatefulBeanToCsvBuilder<Sale>(writer).build();
-
-            // Note: OpenCSV usually writes header every time if we blindly use write().
-            // We might need to manually handle header if using standard writer in append mode.
-            // But StatefulBeanToCsv doesn't support 'skip header if exists' out of box easily without configuration.
-            // Actually, usually it's better to manually handle header logic for append.
-
-            if (isNew) {
-                 // Write header manually or rely on builder
-                 // With StatefulBeanToCsv, it writes header based on strategy.
-                 // A simple workaround for append is to check file length, but let's stick to standard OpenCSV usage.
-                 // Actually, StatefulBeanToCsv writes header by default.
-            }
-
-            // To avoid header duplication on append, we can't easily use StatefulBeanToCsv in append mode without customization.
-            // Let's fallback to manual CSV writing or custom strategy.
-            // Given the requirement "mimicking the logic of the original Python script",
-            // Python does: writer = csv.writer(f); if is_new: writer.writerow(headers)...
-
-            // I'll assume for now I can just write the bean. But wait, if I use OpenCSV it will write header.
-            // I'll try to find a way to disable header if file exists.
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Error recording sale", e);
-        }
-
-        // Re-implementing with manual CSV writing to ensure Append works correctly with Header
-        try (Writer writer = new FileWriter(path.toFile(), true)) {
+        try (Writer writer = new OutputStreamWriter(new FileOutputStream(path.toFile(), true), StandardCharsets.UTF_8)) {
              if (isNew) {
                  writer.write("\"timestamp\",\"receipt_id\",\"table_number\",\"item\",\"unit_price\",\"qty\",\"subtotal\",\"payment_method\"\n");
              }
 
-             // Simple CSV escaping
-             String line = String.format("\"%s\",\"%s\",\"%s\",\"%s\",\"%.2f\",\"%d\",\"%.2f\",\"%s\"\n",
+             // Simple CSV escaping and dot-decimal formatting for numbers
+             String line = String.format(java.util.Locale.US, "\"%s\",\"%s\",\"%s\",\"%s\",\"%.2f\",\"%d\",\"%.2f\",\"%s\"\n",
                      escape(sale.getTimestamp()),
                      escape(sale.getReceiptId()),
                      escape(sale.getTableNumber()),
@@ -172,7 +141,7 @@ public class DataService {
              );
              writer.write(line);
         } catch (IOException e) {
-             LOGGER.log(Level.SEVERE, "Error recording sale (manual)", e);
+             LOGGER.log(Level.SEVERE, "Error recording sale", e);
         }
     }
 

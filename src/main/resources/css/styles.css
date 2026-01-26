@@ -1,0 +1,123 @@
+/* General Styling */
+.root {
+    -fx-font-family: 'Segoe UI', sans-serif;
+    -fx-font-size: 14px;
+    -fx-background-color: #f4f4f4;
+}
+
+/* Headings */
+.header-label {
+    -fx-font-size: 24px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #333;
+}
+
+.total-label {
+    -fx-font-size: 28px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #27ae60;
+}
+
+/* Category Colors */
+.btn-cucina { -fx-background-color: #FF6B6B; -fx-text-fill: white; }
+.btn-bar { -fx-background-color: #4ECDC4; -fx-text-fill: white; }
+.btn-bevande { -fx-background-color: #45B7D1; -fx-text-fill: white; }
+.btn-dolci { -fx-background-color: #F7DC6F; -fx-text-fill: black; }
+.btn-antipasti { -fx-background-color: #BB8FCE; -fx-text-fill: white; }
+.btn-primi { -fx-background-color: #F1948A; -fx-text-fill: white; }
+.btn-secondi { -fx-background-color: #82E0AA; -fx-text-fill: black; }
+.btn-contorni { -fx-background-color: #F8C471; -fx-text-fill: black; }
+.btn-vari { -fx-background-color: #AED6F1; -fx-text-fill: black; }
+.btn-default { -fx-background-color: #E8E8E8; -fx-text-fill: black; }
+
+/* Product Button Styling */
+.product-button {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-background-radius: 5px;
+    -fx-effect: dropshadow(three-pass-box, rgba(0,0,0,0.1), 3, 0, 0, 1);
+    -fx-cursor: hand;
+    -fx-content-display: TOP;
+    -fx-alignment: CENTER;
+    -fx-pref-width: 140px;
+    -fx-pref-height: 100px;
+    -fx-wrap-text: true;
+}
+
+.product-button:hover {
+    -fx-opacity: 0.9;
+    -fx-effect: dropshadow(three-pass-box, rgba(0,0,0,0.2), 5, 0, 0, 2);
+}
+
+.product-button:pressed {
+    -fx-translate-y: 1px;
+}
+
+/* Action Buttons */
+.action-button {
+    -fx-padding: 10 20;
+    -fx-font-weight: bold;
+    -fx-background-radius: 4;
+    -fx-cursor: hand;
+}
+
+.btn-success {
+    -fx-background-color: #2ecc71;
+    -fx-text-fill: white;
+    -fx-font-size: 18px;
+}
+.btn-success:hover { -fx-background-color: #27ae60; }
+
+.btn-danger {
+    -fx-background-color: #e74c3c;
+    -fx-text-fill: white;
+}
+.btn-danger:hover { -fx-background-color: #c0392b; }
+
+.btn-warning {
+    -fx-background-color: #f1c40f;
+    -fx-text-fill: black;
+}
+.btn-warning:hover { -fx-background-color: #f39c12; }
+
+.btn-info {
+    -fx-background-color: #3498db;
+    -fx-text-fill: white;
+}
+.btn-info:hover { -fx-background-color: #2980b9; }
+
+/* Table View */
+.table-view {
+    -fx-background-color: white;
+    -fx-effect: dropshadow(three-pass-box, rgba(0,0,0,0.05), 5, 0, 0, 0);
+}
+
+.table-view .column-header-background {
+    -fx-background-color: #ecf0f1;
+}
+
+.table-view .column-header {
+    -fx-background-color: transparent;
+    -fx-padding: 10px;
+}
+
+.table-row-cell:filled:selected {
+    -fx-background-color: #3498db;
+    -fx-text-fill: white;
+}
+
+/* Tab Pane */
+.tab-pane .tab-header-area .tab-header-background {
+    -fx-background-color: transparent;
+}
+
+.tab-pane .tab {
+    -fx-background-color: #e0e0e0;
+    -fx-padding: 10 20;
+    -fx-background-radius: 5 5 0 0;
+}
+
+.tab-pane .tab:selected {
+    -fx-background-color: white;
+    -fx-border-color: #ddd #ddd transparent #ddd;
+}
