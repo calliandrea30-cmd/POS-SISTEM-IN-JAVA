@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import javafx.geometry.Insets?>
+
+<BorderPane xmlns="http://javafx.com/javafx"
+            xmlns:fx="http://javafx.com/fxml"
+            fx:controller="com.pos.controller.ReceiptEditorController">
+
+    <top>
+        <HBox spacing="10" style="-fx-padding: 10; -fx-background-color: #f4f4f4; -fx-border-color: #ddd; -fx-border-width: 0 0 1 0;">
+            <Button text="Salva Modifiche" onAction="#handleSave" style="-fx-base: #4CAF50; -fx-text-fill: white;"/>
+        </HBox>
+    </top>
+
+    <center>
+        <SplitPane dividerPositions="0.4">
+
+            <VBox spacing="5" style="-fx-padding: 10;">
+                <Label text="Struttura Scontrino" style="-fx-font-weight: bold;"/>
+                <ListView fx:id="elementsListView" VBox.vgrow="ALWAYS"/>
+
+                <HBox spacing="5" alignment="CENTER">
+                    <Button text="Aggiungi Riga" onAction="#handleAddElement"/>
+                    <Button text="Rimuovi" onAction="#handleRemoveElement"/>
+                    <Region HBox.hgrow="ALWAYS"/>
+                    <Button text="▲" onAction="#handleMoveUp"/>
+                    <Button text="▼" onAction="#handleMoveDown"/>
+                </HBox>
+            </VBox>
+
+            <VBox spacing="15" style="-fx-padding: 20; -fx-background-color: white;">
+                <Label text="Modifica Elemento" style="-fx-font-size: 16px; -fx-font-weight: bold;"/>
+
+                <GridPane vgap="10" hgap="10">
+                    <Label text="Tipo:" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+                    <ComboBox fx:id="typeCombo" onAction="#handleApplyChanges" GridPane.rowIndex="0" GridPane.columnIndex="1" maxWidth="Infinity"/>
+
+                    <Label text="Contenuto:" GridPane.rowIndex="1" GridPane.columnIndex="0"/>
+                    <TextField fx:id="contentField" onKeyReleased="#handleApplyChanges" promptText="Es: Pizzeria Roma o {{total}}" GridPane.rowIndex="1" GridPane.columnIndex="1"/>
+
+                    <Label text="Allineamento:" GridPane.rowIndex="2" GridPane.columnIndex="0"/>
+                    <ComboBox fx:id="alignmentCombo" onAction="#handleApplyChanges" GridPane.rowIndex="2" GridPane.columnIndex="1" maxWidth="Infinity"/>
+                </GridPane>
+
+                <Separator/>
+
+                <Label text="Stile Testo:"/>
+                <HBox spacing="20">
+                    <CheckBox fx:id="boldCheck" text="Grassetto (Bold)" onAction="#handleApplyChanges"/>
+                    <CheckBox fx:id="doubleHeightCheck" text="Doppia Altezza" onAction="#handleApplyChanges"/>
+                </HBox>
+
+                <Separator/>
+
+                <Label text="Legenda Variabili:" style="-fx-text-fill: grey;"/>
+                <Label text="{{date}} = Data, {{total}} = Totale, {{id}} = Num Scontrino" style="-fx-font-size: 10px; -fx-text-fill: grey;"/>
+
+            </VBox>
+        </SplitPane>
+    </center>
+
+</BorderPane>

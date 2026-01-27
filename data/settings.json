@@ -1,0 +1,212 @@
+{
+  "activeTemplate" : {
+    "name" : "Scontrino Standard",
+    "elements" : [ {
+      "type" : "IMAGE",
+      "content" : "logo.jpg",
+      "alignment" : "CENTER",
+      "bold" : false,
+      "doubleHeight" : false
+    }, {
+      "type" : "TEXT",
+      "content" : "NEGOZIO DEMO",
+      "alignment" : "CENTER",
+      "bold" : true,
+      "doubleHeight" : true
+    }, {
+      "type" : "TEXT",
+      "content" : "Via Roma 1, Milano",
+      "alignment" : "CENTER",
+      "bold" : false,
+      "doubleHeight" : false
+    }, {
+      "type" : "SEPARATOR",
+      "content" : "-",
+      "alignment" : "CENTER",
+      "bold" : false,
+      "doubleHeight" : false
+    }, {
+      "type" : "TEXT",
+      "content" : "Data: {{date}}",
+      "alignment" : "LEFT",
+      "bold" : false,
+      "doubleHeight" : false
+    }, {
+      "type" : "TEXT",
+      "content" : "Scontrino N. {{id}}",
+      "alignment" : "LEFT",
+      "bold" : false,
+      "doubleHeight" : false
+    }, {
+      "type" : "SEPARATOR",
+      "content" : "-",
+      "alignment" : "CENTER",
+      "bold" : false,
+      "doubleHeight" : false
+    }, {
+      "type" : "ITEM_LIST",
+      "content" : "",
+      "alignment" : "LEFT",
+      "bold" : false,
+      "doubleHeight" : false
+    }, {
+      "type" : "SEPARATOR",
+      "content" : "-",
+      "alignment" : "CENTER",
+      "bold" : false,
+      "doubleHeight" : false
+    }, {
+      "type" : "TEXT",
+      "content" : "TOTALE: {{total}} EUR",
+      "alignment" : "RIGHT",
+      "bold" : true,
+      "doubleHeight" : true
+    }, {
+      "type" : "SEPARATOR",
+      "content" : "-",
+      "alignment" : "CENTER",
+      "bold" : false,
+      "doubleHeight" : false
+    }, {
+      "type" : "BARCODE",
+      "content" : "{{id}}",
+      "alignment" : "CENTER",
+      "bold" : false,
+      "doubleHeight" : false
+    }, {
+      "type" : "TEXT",
+      "content" : "Grazie e Arrivederci!",
+      "alignment" : "CENTER",
+      "bold" : false,
+      "doubleHeight" : false
+    }, {
+      "type" : "CUT",
+      "content" : "",
+      "alignment" : "CENTER",
+      "bold" : false,
+      "doubleHeight" : false
+    } ],
+    "default" : true
+  },
+  "receipt_templates" : [ {
+    "name" : "Scontrino Standard",
+    "elements" : [ {
+      "type" : "IMAGE",
+      "content" : "logo.jpg",
+      "alignment" : "CENTER",
+      "bold" : false,
+      "doubleHeight" : false
+    }, {
+      "type" : "TEXT",
+      "content" : "NEGOZIO DEMO",
+      "alignment" : "CENTER",
+      "bold" : true,
+      "doubleHeight" : true
+    }, {
+      "type" : "TEXT",
+      "content" : "Via Roma 1, Milano",
+      "alignment" : "CENTER",
+      "bold" : false,
+      "doubleHeight" : false
+    }, {
+      "type" : "SEPARATOR",
+      "content" : "-",
+      "alignment" : "CENTER",
+      "bold" : false,
+      "doubleHeight" : false
+    }, {
+      "type" : "TEXT",
+      "content" : "Data: {{date}}",
+      "alignment" : "LEFT",
+      "bold" : false,
+      "doubleHeight" : false
+    }, {
+      "type" : "TEXT",
+      "content" : "Scontrino N. {{id}}",
+      "alignment" : "LEFT",
+      "bold" : false,
+      "doubleHeight" : false
+    }, {
+      "type" : "SEPARATOR",
+      "content" : "-",
+      "alignment" : "CENTER",
+      "bold" : false,
+      "doubleHeight" : false
+    }, {
+      "type" : "ITEM_LIST",
+      "content" : "",
+      "alignment" : "LEFT",
+      "bold" : false,
+      "doubleHeight" : false
+    }, {
+      "type" : "SEPARATOR",
+      "content" : "-",
+      "alignment" : "CENTER",
+      "bold" : false,
+      "doubleHeight" : false
+    }, {
+      "type" : "TEXT",
+      "content" : "TOTALE: {{total}} EUR",
+      "alignment" : "RIGHT",
+      "bold" : true,
+      "doubleHeight" : true
+    }, {
+      "type" : "SEPARATOR",
+      "content" : "-",
+      "alignment" : "CENTER",
+      "bold" : false,
+      "doubleHeight" : false
+    }, {
+      "type" : "BARCODE",
+      "content" : "{{id}}",
+      "alignment" : "CENTER",
+      "bold" : false,
+      "doubleHeight" : false
+    }, {
+      "type" : "TEXT",
+      "content" : "Grazie e Arrivederci!",
+      "alignment" : "CENTER",
+      "bold" : false,
+      "doubleHeight" : false
+    }, {
+      "type" : "CUT",
+      "content" : "",
+      "alignment" : "CENTER",
+      "bold" : false,
+      "doubleHeight" : false
+    } ],
+    "default" : true
+  } ],
+  "receipt_title" : "Pro Loco -Cavaglio",
+  "receipt_notes" : [ "" ],
+  "receipt_logo_path" : null,
+  "receipt_footer_image_path" : null,
+  "receipt_logo_base64" : null,
+  "receipt_use_logo" : false,
+  "logo_base64" : null,
+  "print_logo_enabled" : true,
+  "receipt_logo_size" : 100,
+  "receipt_font_size" : 3,
+  "receipt_text_align" : "center",
+  "receipt_use_bold_title" : true,
+  "receipt_use_italic_title" : false,
+  "receipt_use_underline_title" : false,
+  "management_password" : null,
+  "theme" : null,
+  "printer_config" : {
+    "type" : "standard",
+    "printer_service_name" : null,
+    "usb_vendor_id" : null,
+    "usb_product_id" : null,
+    "network_ip" : null
+  },
+  "print_individual_tickets" : true,
+  "print_summary_ticket" : true,
+  "table_management_enabled" : true,
+  "current_business_date" : "2026-01-27",
+  "promo_codes" : { },
+  "tag_templates" : null,
+  "fortune_enabled" : false,
+  "fortune_interval" : 50,
+  "fortune_promo_code" : null
+}

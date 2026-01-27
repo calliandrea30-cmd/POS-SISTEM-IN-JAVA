@@ -1,0 +1,6 @@
+"ADVANCED_PRINT","BUTTON_COLOR","CATEGORY","IMAGE_PATH","MANAGE_STOCK","NAME","PRICE","STOCK_QTY","TICKET_TEXT","VARIANTS"
+"[]","#FF6B6B","Cucina","","false","Panino salamella","5.0","","CUCINA","{}"
+"[]","#FF6B6B","Cucina","","false","Patatine","3.0","","CUCINA","{}"
+"[]","#4ECDC4","Bar","","false","Birra media","5.0","","BIRRA","{}"
+"[]","#45B7D1","Bar","","false","Acqua","1.5","","","{}"
+"","#FF6666","Cucina","images/255.jpg","false","BIRRA","2.0","0","BIRRA",""
