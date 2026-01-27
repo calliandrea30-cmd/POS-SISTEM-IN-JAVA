@@ -40,10 +40,14 @@
             </MenuBar>
 
             <HBox spacing="15" alignment="CENTER_LEFT" style="-fx-padding: 10 20 15 20;">
-                 <Label text="CASSA 1" style="-fx-font-weight: bold; -fx-text-fill: #bdc3c7;"/>
-                 <Region HBox.hgrow="ALWAYS"/>
-                 <TextField fx:id="searchField" promptText="Cerca prodotto..." prefWidth="300" style="-fx-background-radius: 20; -fx-padding: 8 15; -fx-background-color: #f1f2f6;"/>
-                 <Button text="+ Variabile" onAction="#onQuickAdd" styleClass="btn-secondary"/>
+                <Label text="CASSA 1" style="-fx-font-weight: bold; -fx-text-fill: #bdc3c7;"/>
+
+                <Region prefWidth="20" />
+                <HBox fx:id="favoritesBox" spacing="5" alignment="CENTER_LEFT"/>
+
+                <Region HBox.hgrow="ALWAYS"/>
+                <TextField fx:id="searchField" promptText="Cerca prodotto..." prefWidth="300" style="-fx-background-radius: 20; -fx-padding: 8 15; -fx-background-color: #f1f2f6;"/>
+                <Button text="+ Variabile" onAction="#onQuickAdd" styleClass="btn-secondary"/>
             </HBox>
         </VBox>
     </top>
@@ -90,8 +94,8 @@
 
                 <HBox alignment="BOTTOM_RIGHT">
                     <VBox alignment="CENTER_RIGHT">
-                         <Label fx:id="changeLabel" text="Resto: € 0.00" style="-fx-text-fill: #27ae60; -fx-font-weight: bold;"/>
-                         <Label fx:id="totalLabel" text="€ 0.00" styleClass="total-label"/>
+                        <Label fx:id="changeLabel" text="Resto: € 0.00" style="-fx-text-fill: #27ae60; -fx-font-weight: bold;"/>
+                        <Label fx:id="totalLabel" text="€ 0.00" styleClass="total-label"/>
                     </VBox>
                 </HBox>
             </VBox>
