@@ -41,7 +41,7 @@ public class MainController implements Initializable {
     @FXML private TextField searchField;
     @FXML private ComboBox<String> categoryFilter;
     @FXML private HBox tableManagementBox;
-    @FXML private TextField tableNumberField;
+    @FXML private TextField tableField;
     @FXML private HBox favoritesBox;
     @FXML private VBox productsContainer;
 
@@ -244,24 +244,11 @@ public class MainController implements Initializable {
     private void addToCart(Product p) {
         Map<String, Double> variants = p.getVariantsMap();
         if (variants != null && !variants.isEmpty()) {
-            // BANNERINO (Variant Dialog)
             List<String> choices = new ArrayList<>();
             for (Map.Entry<String, Double> entry : variants.entrySet()) {
                 double vPrice = entry.getValue();
-                if (vPrice == 0.0) vPrice = p.getPrice(); // Default to base price if 0? Or maybe 0 is valid.
-                // Requirement says "Options like Piccola: 0.0".
-                // Usually variant price is the full price, or an addition.
-                // Assuming it's the full price override if > 0, or maybe delta?
-                // Let's assume it replaces the price for simplicity as per example "Media: 1.50".
-                // Wait, 1.50 seems low for a "Media" beer if "Piccola" is 0.
-                // Maybe it's an extra cost? "Piccola": 0.0 (Base), "Media": +1.50?
-                // The prompt says: "Piccola": 0.0, "Media": 1.50.
-                // If Base Product is 5.0, Piccola = 5.0, Media = 6.50?
-                // Or maybe they are absolute prices? A beer for 1.50 is cheap.
-                // Let's assume it's ADDED to the base price if the map value is small, or absolute if large?
-                // Safest bet: Treat as ADD-ON to base price.
-
-                double finalPrice = p.getPrice() + vPrice;
+                if (vPrice == 0.0) vPrice = p.getPrice(); // Fallback logic
+                double finalPrice = p.getPrice() + vPrice; // Additive logic
                 choices.add(entry.getKey() + " (+" + CurrencyFormatter.format(vPrice) + ")");
             }
 
@@ -374,7 +361,7 @@ public class MainController implements Initializable {
         discountAmount = 0.0;
         appliedPromoCode = null;
         paymentField.clear();
-        tableNumberField.clear();
+        tableField.clear();
         updateTotals();
     }
 
@@ -418,8 +405,17 @@ public class MainController implements Initializable {
             String code = result.get().toUpperCase();
             Map<String, Settings.PromoCode> promos = dataService.getSettings().getPromoCodes();
 
-            if (promos != null && promos.containsKey(code)) {
-                Settings.PromoCode promo = promos.get(code);
+            // Case-insensitive lookup
+            Settings.PromoCode promo = null;
+            for(String key : promos.keySet()) {
+                if(key.equalsIgnoreCase(code)) {
+                    promo = promos.get(key);
+                    code = key; // Use the stored case
+                    break;
+                }
+            }
+
+            if (promo != null) {
                 double subtotal = getSubtotal();
 
                 if ("percent".equalsIgnoreCase(promo.getType())) {
@@ -512,10 +508,9 @@ public class MainController implements Initializable {
 
     private void processSale(String paymentMethod) {
         String receiptId = dataService.generateReceiptId();
-        String tableNum = tableNumberField.getText();
+        String tableNum = tableField.getText();
 
         for (CartItem item : cartItems) {
-            // Store item name WITH variant for record
             String itemName = item.getDisplayName();
             dataService.recordSale(receiptId, tableNum, itemName, item.getUnitPrice(), item.getQuantity(), item.getTotalPrice(), paymentMethod);
         }
@@ -558,22 +553,22 @@ public class MainController implements Initializable {
         layout.setStyle("-fx-background-color: #f4f4f4;");
 
         Button btnHistory = createLargeMenuButton("Storico Vendite");
-        btnHistory.setOnAction(e -> { stage.close(); openView("sales-history-view.fxml", "Storico Vendite"); });
+        btnHistory.setOnAction(e -> { stage.close(); openView("sales-history-view.fxml", "Storico Vendite", false); });
 
         Button btnReport = createLargeMenuButton("Chiusura Cassa (Report)");
         btnReport.setOnAction(e -> { stage.close(); handleDailyReport(); });
 
         Button btnReprint = createLargeMenuButton("Ristampa (Ordini Oggi)");
-        btnReprint.setOnAction(e -> { stage.close(); openView("sales-history-view.fxml", "Ristampa Ordini"); }); // Reusing history for now
+        btnReprint.setOnAction(e -> { stage.close(); openView("sales-history-view.fxml", "Ristampa Ordini", false); });
 
         Button btnList = createLargeMenuButton("Listino Prodotti");
-        btnList.setOnAction(e -> { stage.close(); openView("product-editor-view.fxml", "Gestione Listino"); });
+        btnList.setOnAction(e -> { stage.close(); openView("product-editor-view.fxml", "Gestione Listino", true); });
 
         Button btnSettings = createLargeMenuButton("Impostazioni");
-        btnSettings.setOnAction(e -> { stage.close(); openView("settings-view.fxml", "Impostazioni"); });
+        btnSettings.setOnAction(e -> { stage.close(); openView("settings-view.fxml", "Impostazioni", false); });
 
         Button btnPromo = createLargeMenuButton("Promo & Coupon");
-        btnPromo.setOnAction(e -> { stage.close(); openView("promo-editor-view.fxml", "Codici Promo"); });
+        btnPromo.setOnAction(e -> { stage.close(); openView("promo-editor-view.fxml", "Codici Promo", false); });
 
         Button btnExit = createLargeMenuButton("Esci");
         btnExit.setStyle("-fx-background-color: #dc3545; -fx-text-fill: white; -fx-font-size: 18px; -fx-pref-width: 300; -fx-pref-height: 60;");
@@ -592,7 +587,7 @@ public class MainController implements Initializable {
         return btn;
     }
 
-    private void openView(String fxml, String title) {
+    private void openView(String fxml, String title, boolean refreshOnClose) {
         try {
             FXMLLoader loader = new FXMLLoader(getClass().getResource("/com/pos/view/" + fxml));
             Parent root = loader.load();
@@ -600,6 +595,14 @@ public class MainController implements Initializable {
             stage.setTitle(title);
             stage.setScene(new Scene(root));
             stage.initModality(Modality.APPLICATION_MODAL);
+
+            if(refreshOnClose) {
+                stage.setOnHidden(e -> {
+                    dataService.loadProducts();
+                    loadData();
+                });
+            }
+
             stage.show();
         } catch (IOException e) {
             e.printStackTrace();

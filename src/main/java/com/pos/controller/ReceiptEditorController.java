@@ -8,158 +8,83 @@ import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 
 import java.io.File;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.util.Base64;
 
 public class ReceiptEditorController {
 
     @FXML private TextField titleField;
-    @FXML private Slider fontSizeSlider;
-    @FXML private Label fontSizeLabel;
-    @FXML private RadioButton alignLeft;
-    @FXML private RadioButton alignCenter;
-    @FXML private RadioButton alignRight;
-    @FXML private CheckBox useLogoCheck;
-    @FXML private TextField logoPathField;
-    @FXML private CheckBox printSummaryCheck;
-    @FXML private CheckBox printIndividualCheck;
+    @FXML private Spinner<Integer> fontSizeSpinner;
+    @FXML private ComboBox<String> alignCombo;
+    @FXML private CheckBox boldCheck;
+    @FXML private CheckBox italicCheck;
+    @FXML private CheckBox underlineCheck;
+    @FXML private CheckBox logoCheck;
+    @FXML private Label logoPathLabel;
+    @FXML private Label footerImagePathLabel;
     @FXML private TextArea notesArea;
-    @FXML private TextArea previewArea;
 
     private final DataService dataService = new DataService();
     private Settings settings;
 
     @FXML
     public void initialize() {
-        settings = dataService.loadSettings();
-        populateForm();
-        setupListeners();
-        updatePreview();
+        settings = dataService.getSettings();
+
+        fontSizeSpinner.setValueFactory(new SpinnerValueFactory.IntegerSpinnerValueFactory(1, 4, 1));
+        alignCombo.getItems().addAll("left", "center", "right");
+
+        populateFields();
     }
 
-    private void populateForm() {
+    private void populateFields() {
         titleField.setText(settings.getReceiptTitle());
-        fontSizeSlider.setValue(settings.getReceiptFontSize());
-        fontSizeLabel.setText((int)settings.getReceiptFontSize() + "x"); // Simplification: 12pt is usually 1x base, but Settings uses int size. Let's assume slider 1-4 maps to GS ! n multiplier.
-        // Actually Settings.receiptFontSize is int, defaults to 12.
-        // Python code slider was 8-20.
-        // Prompt says "Font Size (Slider)". I implemented 1-4 scale in FXML for GS ! command logic.
-        // If settings has 12, it might be font point size.
-        // Let's adapt: Slider is for scaling (1-4).
-        // I will map 12 -> 1, 24 -> 2 etc if needed, or just use raw value if I change settings semantics.
-        // Let's stick to Python's "font size" logic which was points.
-        // But for thermal, usually it's multipliers.
-        // I'll assume slider is 1-4 multipliers.
-        // If loaded settings is 12 (default), I'll set slider to 1.
+        fontSizeSpinner.getValueFactory().setValue(Math.max(1, Math.min(4, settings.getReceiptFontSize()))); // Clamp 1-4
+        alignCombo.setValue(settings.getReceiptTextAlign());
+        boldCheck.setSelected(settings.isReceiptUseBoldTitle());
+        italicCheck.setSelected(settings.isReceiptUseItalicTitle());
+        underlineCheck.setSelected(settings.isReceiptUseUnderlineTitle());
 
-        String align = settings.getReceiptTextAlign();
-        if ("left".equals(align)) alignLeft.setSelected(true);
-        else if ("right".equals(align)) alignRight.setSelected(true);
-        else alignCenter.setSelected(true);
-
-        useLogoCheck.setSelected(settings.isReceiptUseLogo());
-        // logoPathField.setText(settings.getReceiptLogoPath()); // Need to add getReceiptLogoPath logic if not present or rely on Base64
-        // The Settings model has receiptLogoPath field.
-        logoPathField.setText(settings.getReceiptLogoPath());
-
-        printSummaryCheck.setSelected(settings.isPrintSummaryTicket());
-        printIndividualCheck.setSelected(settings.isPrintIndividualTickets());
+        logoCheck.setSelected(settings.isReceiptUseLogo());
+        logoPathLabel.setText(settings.getReceiptLogoPath() != null ? settings.getReceiptLogoPath() : "Nessun file selezionato");
+        footerImagePathLabel.setText(settings.getReceiptFooterImagePath() != null ? settings.getReceiptFooterImagePath() : "Nessun file selezionato");
 
         notesArea.setText(String.join("\n", settings.getReceiptNotes()));
     }
 
-    private void setupListeners() {
-        titleField.textProperty().addListener((o, old, newVal) -> updatePreview());
-        fontSizeSlider.valueProperty().addListener((o, old, newVal) -> {
-            fontSizeLabel.setText(newVal.intValue() + "x");
-            updatePreview();
-        });
-        alignLeft.selectedProperty().addListener(o -> updatePreview());
-        alignCenter.selectedProperty().addListener(o -> updatePreview());
-        alignRight.selectedProperty().addListener(o -> updatePreview());
-        useLogoCheck.selectedProperty().addListener(o -> updatePreview());
-        notesArea.textProperty().addListener(o -> updatePreview());
+    @FXML
+    private void handleChooseLogo() {
+        File file = chooseImage("Seleziona Logo");
+        if (file != null) {
+            settings.setReceiptLogoPath(file.getAbsolutePath());
+            logoPathLabel.setText(file.getAbsolutePath());
+            logoCheck.setSelected(true);
+        }
     }
 
     @FXML
-    private void browseLogo() {
-        FileChooser fc = new FileChooser();
-        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("Images", "*.png", "*.jpg"));
-        File file = fc.showOpenDialog(titleField.getScene().getWindow());
+    private void handleChooseFooterImage() {
+        File file = chooseImage("Seleziona Immagine Footer (QR)");
         if (file != null) {
-            logoPathField.setText(file.getAbsolutePath());
-            updatePreview();
+            settings.setReceiptFooterImagePath(file.getAbsolutePath());
+            footerImagePathLabel.setText(file.getAbsolutePath());
         }
     }
 
-    private void updatePreview() {
-        StringBuilder sb = new StringBuilder();
-
-        // Logo Placeholder
-        if (useLogoCheck.isSelected()) {
-            sb.append("[ LOGO ]\n");
-        }
-
-        // Header
-        sb.append(titleField.getText()).append("\n");
-        sb.append("================================\n");
-        sb.append("ID: 20231027-001\n");
-        sb.append("Data: 27/10/2023 12:00\n");
-        sb.append("--------------------------------\n");
-        sb.append("Articolo 1          € 5,00\n");
-        sb.append("Articolo 2          € 3,00\n");
-        sb.append("--------------------------------\n");
-        sb.append("TOTALE:             € 8,00\n");
-        sb.append("================================\n");
-
-        // Notes
-        sb.append(notesArea.getText()).append("\n");
-
-        previewArea.setText(sb.toString());
-
-        // Apply alignment style to TextArea (rough approximation)
-        String align = "center";
-        if (alignLeft.isSelected()) align = "left";
-        if (alignRight.isSelected()) align = "right";
-        previewArea.setStyle("-fx-font-family: 'Courier New'; -fx-font-size: 12; -fx-alignment: " + align + ";");
-        // TextArea doesn't support alignment easily via CSS like that for content.
-        // We can just simulate in text or ignore visual alignment in preview for now.
+    private File chooseImage(String title) {
+        FileChooser fc = new FileChooser();
+        fc.setTitle(title);
+        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("Immagini", "*.png", "*.jpg", "*.jpeg"));
+        return fc.showOpenDialog(titleField.getScene().getWindow());
     }
 
     @FXML
     private void handleSave() {
         settings.setReceiptTitle(titleField.getText());
-        // Map slider 1-4 to font size 1-4? Or store as points?
-        // Let's store as multiplier in receiptFontSize or create new field.
-        // Settings model has `int receiptFontSize` default 12.
-        // I will overload it to store multiplier (1, 2, 3, 4).
-        settings.setReceiptFontSize((int) fontSizeSlider.getValue());
-
-        if (alignLeft.isSelected()) settings.setReceiptTextAlign("left");
-        else if (alignRight.isSelected()) settings.setReceiptTextAlign("right");
-        else settings.setReceiptTextAlign("center");
-
-        settings.setReceiptUseLogo(useLogoCheck.isSelected());
-        settings.setReceiptLogoPath(logoPathField.getText());
-
-        if (useLogoCheck.isSelected() && !logoPathField.getText().isEmpty()) {
-            try {
-                File img = new File(logoPathField.getText());
-                if (img.exists()) {
-                    byte[] bytes = Files.readAllBytes(img.toPath());
-                    String base64 = Base64.getEncoder().encodeToString(bytes);
-                    settings.setReceiptLogoBase64(base64);
-                }
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-        } else {
-            settings.setReceiptLogoBase64(null);
-        }
-
-        settings.setPrintSummaryTicket(printSummaryCheck.isSelected());
-        settings.setPrintIndividualTickets(printIndividualCheck.isSelected());
+        settings.setReceiptFontSize(fontSizeSpinner.getValue());
+        settings.setReceiptTextAlign(alignCombo.getValue());
+        settings.setReceiptUseBoldTitle(boldCheck.isSelected());
+        settings.setReceiptUseItalicTitle(italicCheck.isSelected());
+        settings.setReceiptUseUnderlineTitle(underlineCheck.isSelected());
+        settings.setReceiptUseLogo(logoCheck.isSelected());
         settings.setReceiptNotes(java.util.Arrays.asList(notesArea.getText().split("\\n")));
 
         dataService.saveSettings(settings);

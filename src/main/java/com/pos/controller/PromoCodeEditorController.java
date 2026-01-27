@@ -3,7 +3,6 @@ package com.pos.controller;
 import com.pos.model.Settings;
 import com.pos.service.DataService;
 import javafx.beans.property.SimpleStringProperty;
-import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
@@ -26,13 +25,9 @@ public class PromoCodeEditorController {
 
     @FXML
     public void initialize() {
-        settings = dataService.loadSettings();
+        settings = dataService.getSettings();
         promoList = FXCollections.observableArrayList(settings.getPromoCodes().entrySet());
 
-        setupTable();
-    }
-
-    private void setupTable() {
         colCode.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getKey()));
         colType.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getValue().getType()));
         colValue.setCellValueFactory(d -> new SimpleStringProperty(String.valueOf(d.getValue().getValue().getValue())));
@@ -44,24 +39,54 @@ public class PromoCodeEditorController {
     @FXML
     private void handleAdd() {
         TextInputDialog dialog = new TextInputDialog();
-        dialog.setTitle("Nuovo Promo");
-        dialog.setHeaderText("Inserisci codice (es. SALE10)");
+        dialog.setTitle("Nuovo Codice Promo");
+        dialog.setHeaderText("Inserisci il codice (es. SCONTO10):");
+        dialog.setContentText("Codice:");
+
         dialog.showAndWait().ifPresent(code -> {
-            code = code.toUpperCase();
+            code = code.toUpperCase().trim();
+            if (code.isEmpty()) return;
+
             if (settings.getPromoCodes().containsKey(code)) {
-                Alert alert = new Alert(Alert.AlertType.ERROR, "Codice esistente.");
-                alert.showAndWait();
+                showAlert("Errore", "Codice già esistente.");
                 return;
             }
 
-            Settings.PromoCode p = new Settings.PromoCode();
-            p.setType("percent");
-            p.setValue(10);
-            p.setDescription("Nuovo Promo");
+            // Ask for type
+            ChoiceDialog<String> typeDialog = new ChoiceDialog<>("Percentuale (%)", "Percentuale (%)", "Fisso (€)");
+            typeDialog.setTitle("Tipo Sconto");
+            typeDialog.setHeaderText("Scegli il tipo di sconto:");
+            typeDialog.setContentText("Tipo:");
 
-            settings.getPromoCodes().put(code, p);
-            refreshList();
-            dataService.saveSettings(settings);
+            String typeResult = typeDialog.showAndWait().orElse(null);
+            if (typeResult == null) return;
+
+            String type = typeResult.equals("Percentuale (%)") ? "percent" : "fixed";
+
+            // Ask for value
+            TextInputDialog valDialog = new TextInputDialog("0");
+            valDialog.setTitle("Valore Sconto");
+            valDialog.setHeaderText("Inserisci il valore (es. 10):");
+            valDialog.setContentText("Valore:");
+
+            String valStr = valDialog.showAndWait().orElse(null);
+            if (valStr == null) return;
+
+            try {
+                double value = Double.parseDouble(valStr.replace(',', '.'));
+
+                Settings.PromoCode p = new Settings.PromoCode();
+                p.setType(type);
+                p.setValue(value);
+                p.setDescription("Promo Manuale");
+
+                settings.getPromoCodes().put(code, p);
+                refreshTable();
+                dataService.saveSettings(settings);
+
+            } catch (NumberFormatException e) {
+                showAlert("Errore", "Valore numerico non valido.");
+            }
         });
     }
 
@@ -70,17 +95,28 @@ public class PromoCodeEditorController {
         var selected = promoTable.getSelectionModel().getSelectedItem();
         if (selected != null) {
             settings.getPromoCodes().remove(selected.getKey());
-            refreshList();
+            refreshTable();
             dataService.saveSettings(settings);
+        } else {
+            showAlert("Attenzione", "Seleziona un codice da rimuovere.");
         }
     }
 
-    private void refreshList() {
+    private void refreshTable() {
         promoList.setAll(settings.getPromoCodes().entrySet());
     }
 
     @FXML
     private void closeWindow() {
-        ((Stage) promoTable.getScene().getWindow()).close();
+        Stage stage = (Stage) promoTable.getScene().getWindow();
+        stage.close();
+    }
+
+    private void showAlert(String title, String content) {
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        alert.setTitle(title);
+        alert.setHeaderText(null);
+        alert.setContentText(content);
+        alert.showAndWait();
     }
 }

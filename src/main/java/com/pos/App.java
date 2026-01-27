@@ -25,24 +25,21 @@ public class App extends Application {
 
         FXMLLoader loader = new FXMLLoader(App.class.getResource("/com/pos/view/main-view.fxml"));
 
-        // Use a controller factory if we wanted to pass dependencies via constructor,
-        // but for simplicity with FXML we will get the controller after load and set dependencies.
         Parent root = loader.load();
 
         MainController controller = loader.getController();
         controller.setServices(dataService, printService);
-        controller.setHostServices(getHostServices()); // Useful for opening browsers/files
+        controller.setHostServices(getHostServices());
 
         scene = new Scene(root, 1280, 800);
 
-        // Add CSS
+        // Ensure styles are loaded
         scene.getStylesheets().add(App.class.getResource("/com/pos/view/styles.css").toExternalForm());
 
-        stage.setTitle("POS System - Java Edition");
+        stage.setTitle("NovaPOS v2.0");
         stage.setScene(scene);
         stage.setMaximized(true);
         stage.setOnCloseRequest(event -> {
-            // Perform any cleanup
             dataService.saveSettings();
         });
         stage.show();

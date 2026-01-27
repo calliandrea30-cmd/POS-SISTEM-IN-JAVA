@@ -3,92 +3,83 @@
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.Label?>
-<?import javafx.scene.control.RadioButton?>
-<?import javafx.scene.control.Slider?>
-<?import javafx.scene.control.SplitPane?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.Spinner?>
 <?import javafx.scene.control.TextArea?>
 <?import javafx.scene.control.TextField?>
-<?import javafx.scene.control.ToggleGroup?>
+<?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.ColumnConstraints?>
 <?import javafx.scene.layout.GridPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.RowConstraints?>
 <?import javafx.scene.layout.VBox?>
 
-<SplitPane dividerPositions="0.5" prefHeight="600.0" prefWidth="900.0" stylesheets="@../../../css/styles.css" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.pos.controller.ReceiptEditorController">
-   <items>
-      <VBox spacing="15.0">
-         <padding>
-            <Insets bottom="20.0" left="20.0" right="20.0" top="20.0" />
-         </padding>
+<BorderPane prefHeight="600.0" prefWidth="700.0" stylesheets="@styles.css" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.pos.controller.ReceiptEditorController">
+   <top>
+      <HBox alignment="CENTER_LEFT" style="-fx-padding: 10; -fx-background-color: #f4f4f4;">
          <Label styleClass="header-label" text="Editor Scontrino" />
+      </HBox>
+   </top>
+   <center>
+      <ScrollPane fitToWidth="true" BorderPane.alignment="CENTER">
+         <content>
+            <VBox spacing="20.0">
+               <padding>
+                  <Insets bottom="20.0" left="20.0" right="20.0" top="20.0" />
+               </padding>
 
-         <GridPane hgap="10.0" vgap="15.0">
-            <columnConstraints>
-               <ColumnConstraints hgrow="SOMETIMES" minWidth="10.0" prefWidth="120.0" />
-               <ColumnConstraints hgrow="SOMETIMES" minWidth="10.0" />
-            </columnConstraints>
-            <rowConstraints>
-               <RowConstraints minHeight="10.0" vgrow="SOMETIMES" />
-               <RowConstraints minHeight="10.0" vgrow="SOMETIMES" />
-               <RowConstraints minHeight="10.0" vgrow="SOMETIMES" />
-               <RowConstraints minHeight="10.0" vgrow="SOMETIMES" />
-               <RowConstraints minHeight="10.0" vgrow="SOMETIMES" />
-               <RowConstraints minHeight="10.0" vgrow="SOMETIMES" />
-            </rowConstraints>
+               <VBox spacing="10.0" style="-fx-border-color: #ddd; -fx-border-radius: 5; -fx-padding: 15;">
+                  <Label style="-fx-font-weight: bold;" text="Intestazione" />
+                  <GridPane hgap="10" vgap="10">
+                      <columnConstraints>
+                          <ColumnConstraints minWidth="120" />
+                          <ColumnConstraints hgrow="ALWAYS" />
+                      </columnConstraints>
+                      <Label text="Titolo:" GridPane.columnIndex="0" GridPane.rowIndex="0" />
+                      <TextField fx:id="titleField" GridPane.columnIndex="1" GridPane.rowIndex="0" />
 
-            <Label text="Intestazione:" GridPane.rowIndex="0" />
-            <TextField fx:id="titleField" GridPane.columnIndex="1" GridPane.rowIndex="0" />
+                      <Label text="Font (Multiplo):" GridPane.columnIndex="0" GridPane.rowIndex="1" />
+                      <Spinner fx:id="fontSizeSpinner" GridPane.columnIndex="1" GridPane.rowIndex="1" />
 
-            <Label text="Dimensione Font:" GridPane.rowIndex="1" />
-            <VBox GridPane.columnIndex="1" GridPane.rowIndex="1">
-               <Slider fx:id="fontSizeSlider" blockIncrement="1.0" majorTickUnit="1.0" max="4.0" min="1.0" minorTickCount="0" showTickLabels="true" showTickMarks="true" snapToTicks="true" />
-               <Label fx:id="fontSizeLabel" text="1x" />
+                      <Label text="Allineamento:" GridPane.columnIndex="0" GridPane.rowIndex="2" />
+                      <ComboBox fx:id="alignCombo" GridPane.columnIndex="1" GridPane.rowIndex="2" />
+                  </GridPane>
+                  <HBox spacing="15.0">
+                      <CheckBox fx:id="boldCheck" text="Grassetto" />
+                      <CheckBox fx:id="italicCheck" text="Corsivo" />
+                      <CheckBox fx:id="underlineCheck" text="Sottolineato" />
+                  </HBox>
+               </VBox>
+
+               <VBox spacing="10.0" style="-fx-border-color: #ddd; -fx-border-radius: 5; -fx-padding: 15;">
+                  <Label style="-fx-font-weight: bold;" text="Logo &amp; Immagini" />
+                  <HBox spacing="10.0" alignment="CENTER_LEFT">
+                      <Button text="Scegli Logo Header" onAction="#handleChooseLogo" />
+                      <Label fx:id="logoPathLabel" text="Nessun file" textFill="#666" />
+                  </HBox>
+                  <CheckBox fx:id="logoCheck" text="Usa Logo nello scontrino" />
+
+                  <HBox spacing="10.0" alignment="CENTER_LEFT" style="-fx-padding: 10 0 0 0;">
+                      <Button text="Scegli Immagine Footer (QR)" onAction="#handleChooseFooterImage" />
+                      <Label fx:id="footerImagePathLabel" text="Nessun file" textFill="#666" />
+                  </HBox>
+               </VBox>
+
+               <VBox spacing="10.0" style="-fx-border-color: #ddd; -fx-border-radius: 5; -fx-padding: 15;">
+                  <Label style="-fx-font-weight: bold;" text="Note a Piè di Pagina" />
+                  <TextArea fx:id="notesArea" prefHeight="100.0" wrapText="true" />
+               </VBox>
+
             </VBox>
-
-            <Label text="Allineamento:" GridPane.rowIndex="2" />
-            <HBox spacing="10.0" GridPane.columnIndex="1" GridPane.rowIndex="2">
-               <RadioButton fx:id="alignLeft" text="Sinistra">
-                  <toggleGroup>
-                     <ToggleGroup fx:id="alignGroup" />
-                  </toggleGroup>
-               </RadioButton>
-               <RadioButton fx:id="alignCenter" selected="true" text="Centro" toggleGroup="$alignGroup" />
-               <RadioButton fx:id="alignRight" text="Destra" toggleGroup="$alignGroup" />
-            </HBox>
-
-            <Label text="Logo:" GridPane.rowIndex="3" />
-            <VBox spacing="5.0" GridPane.columnIndex="1" GridPane.rowIndex="3">
-               <CheckBox fx:id="useLogoCheck" text="Usa Logo" />
-               <HBox spacing="5.0">
-                  <TextField fx:id="logoPathField" editable="false" HBox.hgrow="ALWAYS" />
-                  <Button text="..." onAction="#browseLogo" />
-               </HBox>
-            </VBox>
-
-            <Label text="Opzioni Stampa:" GridPane.rowIndex="4" />
-            <VBox spacing="5.0" GridPane.columnIndex="1" GridPane.rowIndex="4">
-               <CheckBox fx:id="printSummaryCheck" text="Stampa Riepilogo" />
-               <CheckBox fx:id="printIndividualCheck" text="Stampa Singoli (Split Ticket)" />
-            </VBox>
-
-            <Label text="Note Finali:" GridPane.rowIndex="5" GridPane.valignment="TOP" />
-            <TextArea fx:id="notesArea" prefHeight="100.0" GridPane.columnIndex="1" GridPane.rowIndex="5" />
-         </GridPane>
-
-         <HBox alignment="BOTTOM_RIGHT" spacing="10.0" VBox.vgrow="ALWAYS">
-            <Button text="Salva Modifiche" onAction="#handleSave" styleClass="action-button, btn-success" />
-            <Button text="Chiudi" onAction="#closeWindow" styleClass="action-button, btn-default" />
-         </HBox>
-      </VBox>
-
-      <VBox spacing="10.0" style="-fx-background-color: #eee;">
-         <padding>
-            <Insets bottom="20.0" left="20.0" right="20.0" top="20.0" />
-         </padding>
-         <Label styleClass="header-label" text="Anteprima Live" />
-         <TextArea fx:id="previewArea" editable="false" style="-fx-font-family: 'Courier New'; -fx-font-size: 12;" VBox.vgrow="ALWAYS" />
-      </VBox>
-   </items>
-</SplitPane>
+         </content>
+      </ScrollPane>
+   </center>
+   <bottom>
+      <HBox alignment="CENTER_RIGHT" spacing="10.0" style="-fx-padding: 15;">
+         <Button text="Salva Modifiche" onAction="#handleSave" styleClass="action-button, btn-success" />
+         <Button text="Chiudi" onAction="#closeWindow" styleClass="action-button, btn-default" />
+      </HBox>
+   </bottom>
+</BorderPane>
