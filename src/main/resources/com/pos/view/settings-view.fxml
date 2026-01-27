@@ -59,6 +59,9 @@
                                 <TextArea fx:id="receiptNotesArea" prefHeight="80.0" GridPane.columnIndex="1" GridPane.rowIndex="2" />
                             </children>
                         </GridPane>
+
+                        <Button text="🎨 Modifica Layout Scontrino (Editor Avanzato)" onAction="#handleOpenReceiptEditor"
+                                style="-fx-font-size: 14px; -fx-base: #2196F3; -fx-text-fill: white;" maxWidth="Infinity"/>
                     </VBox>
 
                     <VBox spacing="10.0" style="-fx-border-color: #ddd; -fx-border-radius: 5; -fx-padding: 15;">

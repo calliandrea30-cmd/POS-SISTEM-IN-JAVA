@@ -3,8 +3,12 @@ package com.pos.controller;
 import com.pos.model.Settings;
 import com.pos.service.DataService;
 import javafx.fxml.FXML;
-import javafx.scene.control.*;
+import javafx.fxml.FXMLLoader; // Importante per caricare nuove finestre
+import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.stage.Stage;
+import javafx.scene.control.*;
+import java.io.IOException;
 import java.util.Optional;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -27,7 +31,7 @@ public class SettingsController {
     @FXML private Spinner<Integer> fortuneFrequencySpinner;
     @FXML private TextField fortuneCodeField;
 
-    @FXML private CheckBox tableMgmtCheck; // Added for table management check
+    @FXML private CheckBox tableMgmtCheck;
 
     private final DataService dataService = new DataService();
     private Settings settings;
@@ -35,7 +39,7 @@ public class SettingsController {
     @FXML
     public void initialize() {
         try {
-            // SAFE INITIALIZATION OF SPINNERS
+            // Inizializzazione sicura degli Spinner
             if (fontSizeSpinner != null) {
                 fontSizeSpinner.setValueFactory(new SpinnerValueFactory.IntegerSpinnerValueFactory(1, 4, 1));
             }
@@ -69,7 +73,7 @@ public class SettingsController {
 
         // Printer
         Settings.PrinterConfig pc = settings.getPrinterConfig();
-        if (pc == null) pc = new Settings.PrinterConfig(); // Safety
+        if (pc == null) pc = new Settings.PrinterConfig();
 
         if ("network".equals(pc.getType())) {
             if (rbNetwork != null) rbNetwork.setSelected(true);
@@ -91,7 +95,6 @@ public class SettingsController {
 
     @FXML
     private void handleResetBusinessDay() {
-        // Password Check
         String pwd = settings.getManagementPassword();
         if (pwd != null && !pwd.isEmpty()) {
             TextInputDialog dialog = new TextInputDialog("");
@@ -134,9 +137,6 @@ public class SettingsController {
             settings.setFortuneInterval(fortuneFrequencySpinner.getValue());
             settings.setFortunePromoCode(fortuneCodeField.getText());
 
-            // Add table management toggle support in UI if needed, for now explicit prompt didn't ask for CheckBox in UI but logic implies it.
-            // Wait, previous iteration settings view might not have the checkbox. I added the field `tableMgmtCheck`.
-            // I should ensure the FXML has it or ignore if null to avoid crash.
             if (tableMgmtCheck != null) settings.setTableManagementEnabled(tableMgmtCheck.isSelected());
 
             dataService.saveSettings(settings);
@@ -152,6 +152,29 @@ public class SettingsController {
     private void closeWindow() {
         if (receiptTitleField != null && receiptTitleField.getScene() != null) {
             ((Stage) receiptTitleField.getScene().getWindow()).close();
+        }
+    }
+
+    // --- ECCO IL METODO CHE MANCAVA E CHE CAUSAVA L'ERRORE ---
+    @FXML
+    private void handleOpenReceiptEditor() {
+        try {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/com/pos/view/receipt-editor-view.fxml"));
+            Parent root = loader.load();
+
+            // Passiamo i dati al controller dell'editor
+            ReceiptEditorController controller = loader.getController();
+            controller.setDataService(this.dataService);
+
+            Stage stage = new Stage();
+            stage.setTitle("Editor Layout Scontrino");
+            stage.setScene(new Scene(root));
+            stage.show();
+
+        } catch (IOException e) {
+            LOGGER.log(Level.SEVERE, "Errore apertura editor scontrino", e);
+            Alert alert = new Alert(Alert.AlertType.ERROR, "Impossibile aprire l'editor: " + e.getMessage());
+            alert.show();
         }
     }
 }

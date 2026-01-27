@@ -1,184 +1,147 @@
 package com.pos.controller;
 
+import com.pos.model.ReceiptElement;
+import com.pos.model.ReceiptTemplate;
 import com.pos.model.Settings;
 import com.pos.service.DataService;
 import javafx.collections.FXCollections;
 import javafx.fxml.FXML;
 import javafx.scene.control.*;
-import javafx.scene.image.Image;
-import javafx.scene.image.ImageView;
-import javafx.stage.FileChooser;
-import javafx.stage.Stage;
-
-import java.io.ByteArrayInputStream;
-import java.io.File;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.util.Arrays;
-import java.util.Base64;
+import javafx.scene.layout.VBox;
 
 public class ReceiptEditorController {
 
-    // Campi Intestazione
-    @FXML private TextField titleField;
-    @FXML private Spinner<Integer> fontSizeSpinner;
-    @FXML private ComboBox<String> alignCombo;
+    @FXML private ListView<ReceiptElement> elementsListView;
+    @FXML private TextField contentField;
+    @FXML private ComboBox<String> alignmentCombo;
     @FXML private CheckBox boldCheck;
-    @FXML private CheckBox italicCheck;
-    @FXML private CheckBox underlineCheck;
+    @FXML private CheckBox doubleHeightCheck;
+    @FXML private ComboBox<ReceiptElement.Type> typeCombo;
 
-    // Campi Logo (Nuovi)
-    @FXML private ImageView logoPreview;
-    @FXML private CheckBox logoCheck;
-
-    // Campi Footer
-    @FXML private Label footerImagePathLabel;
-    @FXML private TextArea notesArea;
-
+    // Campi per gestire i dati
     private DataService dataService;
-    private Settings settings;
+    private ReceiptTemplate currentTemplate;
 
-    // Variabile temporanea per il logo in Base64 (prima del salvataggio)
-    private String tempLogoBase64;
-    private String tempFooterPath;
+    // COSTRUTTORE VUOTO (Obbligatorio per JavaFX)
+    public ReceiptEditorController() {
+    }
+
+    // Metodo da chiamare SUBITO DOPO aver caricato l'FXML
+    public void setDataService(DataService dataService) {
+        this.dataService = dataService;
+        loadData();
+    }
 
     @FXML
     public void initialize() {
-        dataService = new DataService();
-        settings = dataService.getSettings();
+        // Configurazione statica dell'interfaccia (non dipende dai dati)
+        alignmentCombo.setItems(FXCollections.observableArrayList("LEFT", "CENTER", "RIGHT"));
+        typeCombo.setItems(FXCollections.observableArrayList(ReceiptElement.Type.values()));
 
-        // Configurazione Spinner
-        fontSizeSpinner.setValueFactory(new SpinnerValueFactory.IntegerSpinnerValueFactory(1, 4, 1));
-
-        // Configurazione ComboBox
-        alignCombo.setItems(FXCollections.observableArrayList("Sinistra", "Centro", "Destra"));
-
-        loadSettings();
-    }
-
-    private void loadSettings() {
-        if (settings == null) return;
-
-        // 1. Carica Intestazione
-        titleField.setText(settings.getReceiptTitle());
-        fontSizeSpinner.getValueFactory().setValue(Math.max(1, settings.getReceiptFontSize()));
-
-        String align = settings.getReceiptTextAlign();
-        if ("left".equalsIgnoreCase(align)) alignCombo.setValue("Sinistra");
-        else if ("right".equalsIgnoreCase(align)) alignCombo.setValue("Destra");
-        else alignCombo.setValue("Centro");
-
-        boldCheck.setSelected(settings.isReceiptUseBoldTitle());
-        italicCheck.setSelected(settings.isReceiptUseItalicTitle());
-        underlineCheck.setSelected(settings.isReceiptUseUnderlineTitle());
-
-        // 2. Carica Logo (Base64 + Preview)
-        logoCheck.setSelected(settings.isPrintLogoEnabled()); // Usa il nuovo flag
-        tempLogoBase64 = settings.getLogoBase64(); // Usa il nuovo campo Base64
-
-        if (tempLogoBase64 != null && !tempLogoBase64.isEmpty()) {
-            try {
-                byte[] imgBytes = Base64.getDecoder().decode(tempLogoBase64);
-                logoPreview.setImage(new Image(new ByteArrayInputStream(imgBytes)));
-            } catch (Exception e) {
-                System.err.println("Errore caricamento preview logo: " + e.getMessage());
+        // Listener selezione
+        elementsListView.getSelectionModel().selectedItemProperty().addListener((obs, oldVal, newVal) -> {
+            if (newVal != null) {
+                populateForm(newVal);
             }
-        }
-
-        // 3. Carica Footer
-        tempFooterPath = settings.getReceiptFooterImagePath();
-        if (tempFooterPath != null) {
-            footerImagePathLabel.setText(new File(tempFooterPath).getName());
-        }
-
-        if (settings.getReceiptNotes() != null) {
-            notesArea.setText(String.join("\n", settings.getReceiptNotes()));
-        }
+        });
     }
 
-    @FXML
-    private void handleChooseLogo() {
-        FileChooser fileChooser = new FileChooser();
-        fileChooser.setTitle("Seleziona Logo");
-        fileChooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Immagini", "*.png", "*.jpg", "*.jpeg"));
+    private void loadData() {
+        if (dataService == null) return;
 
-        File file = fileChooser.showOpenDialog(titleField.getScene().getWindow());
-        if (file != null) {
-            try {
-                // Leggi file e converti in Base64
-                byte[] fileContent = Files.readAllBytes(file.toPath());
-                tempLogoBase64 = Base64.getEncoder().encodeToString(fileContent);
+        Settings settings = dataService.getSettings();
+        currentTemplate = settings.getActiveTemplate();
 
-                // Aggiorna anteprima
-                logoPreview.setImage(new Image(new ByteArrayInputStream(fileContent)));
-                logoCheck.setSelected(true);
-
-            } catch (IOException e) {
-                Alert alert = new Alert(Alert.AlertType.ERROR, "Errore lettura immagine: " + e.getMessage());
-                alert.showAndWait();
+        // Configura la lista
+        elementsListView.setItems(FXCollections.observableArrayList(currentTemplate.getElements()));
+        elementsListView.setCellFactory(param -> new ListCell<>() {
+            @Override
+            protected void updateItem(ReceiptElement item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setText(null);
+                } else {
+                    setText(String.format("[%s] %s", item.getType(), item.getContent()));
+                }
             }
+        });
+
+        // Seleziona il primo elemento
+        if (!currentTemplate.getElements().isEmpty()) {
+            elementsListView.getSelectionModel().select(0);
+        }
+    }
+
+    private void populateForm(ReceiptElement el) {
+        contentField.setText(el.getContent());
+        alignmentCombo.setValue(el.getAlignment());
+        boldCheck.setSelected(el.isBold());
+        doubleHeightCheck.setSelected(el.isDoubleHeight());
+        typeCombo.setValue(el.getType());
+
+        boolean isTextType = (el.getType() == ReceiptElement.Type.TEXT || el.getType() == ReceiptElement.Type.BARCODE || el.getType() == ReceiptElement.Type.IMAGE);
+        contentField.setDisable(!isTextType);
+    }
+
+    @FXML
+    private void handleApplyChanges() {
+        ReceiptElement selected = elementsListView.getSelectionModel().getSelectedItem();
+        if (selected != null) {
+            selected.setContent(contentField.getText());
+            selected.setAlignment(alignmentCombo.getValue());
+            selected.setBold(boldCheck.isSelected());
+            selected.setDoubleHeight(doubleHeightCheck.isSelected());
+            selected.setType(typeCombo.getValue());
+            elementsListView.refresh();
         }
     }
 
     @FXML
-    private void handleRemoveLogo() {
-        tempLogoBase64 = null;
-        logoPreview.setImage(null);
-        logoCheck.setSelected(false);
+    private void handleAddElement() {
+        if (currentTemplate == null) return;
+        ReceiptElement newEl = new ReceiptElement(ReceiptElement.Type.TEXT, "Nuova Riga", "LEFT", false, false);
+        currentTemplate.getElements().add(newEl);
+        elementsListView.setItems(FXCollections.observableArrayList(currentTemplate.getElements()));
+        elementsListView.getSelectionModel().select(newEl);
     }
 
     @FXML
-    private void handleChooseFooterImage() {
-        FileChooser fileChooser = new FileChooser();
-        fileChooser.setTitle("Seleziona Immagine Footer");
-        fileChooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Immagini", "*.png", "*.jpg", "*.jpeg"));
+    private void handleRemoveElement() {
+        ReceiptElement selected = elementsListView.getSelectionModel().getSelectedItem();
+        if (selected != null && currentTemplate != null) {
+            currentTemplate.getElements().remove(selected);
+            elementsListView.setItems(FXCollections.observableArrayList(currentTemplate.getElements()));
+        }
+    }
 
-        File file = fileChooser.showOpenDialog(titleField.getScene().getWindow());
-        if (file != null) {
-            tempFooterPath = file.getAbsolutePath();
-            footerImagePathLabel.setText(file.getName());
+    @FXML
+    private void handleMoveUp() {
+        int index = elementsListView.getSelectionModel().getSelectedIndex();
+        if (index > 0 && currentTemplate != null) {
+            ReceiptElement el = currentTemplate.getElements().remove(index);
+            currentTemplate.getElements().add(index - 1, el);
+            elementsListView.setItems(FXCollections.observableArrayList(currentTemplate.getElements()));
+            elementsListView.getSelectionModel().select(index - 1);
+        }
+    }
+
+    @FXML
+    private void handleMoveDown() {
+        int index = elementsListView.getSelectionModel().getSelectedIndex();
+        if (currentTemplate != null && index >= 0 && index < currentTemplate.getElements().size() - 1) {
+            ReceiptElement el = currentTemplate.getElements().remove(index);
+            currentTemplate.getElements().add(index + 1, el);
+            elementsListView.setItems(FXCollections.observableArrayList(currentTemplate.getElements()));
+            elementsListView.getSelectionModel().select(index + 1);
         }
     }
 
     @FXML
     private void handleSave() {
-        // Salva Intestazione
-        settings.setReceiptTitle(titleField.getText());
-        settings.setReceiptFontSize(fontSizeSpinner.getValue());
-
-        String alignSel = alignCombo.getValue();
-        if ("Sinistra".equals(alignSel)) settings.setReceiptTextAlign("left");
-        else if ("Destra".equals(alignSel)) settings.setReceiptTextAlign("right");
-        else settings.setReceiptTextAlign("center");
-
-        settings.setReceiptUseBoldTitle(boldCheck.isSelected());
-        settings.setReceiptUseItalicTitle(italicCheck.isSelected());
-        settings.setReceiptUseUnderlineTitle(underlineCheck.isSelected());
-
-        // Salva Logo (Nuovi campi)
-        settings.setLogoBase64(tempLogoBase64);
-        settings.setPrintLogoEnabled(logoCheck.isSelected());
-        // Aggiorna anche i vecchi campi per compatibilità se necessario, o ignorali
-        settings.setReceiptUseLogo(logoCheck.isSelected());
-
-        // Salva Footer
-        settings.setReceiptFooterImagePath(tempFooterPath);
-
-        String notes = notesArea.getText();
-        if (notes != null && !notes.isEmpty()) {
-            settings.setReceiptNotes(Arrays.asList(notes.split("\\n")));
-        } else {
-            settings.setReceiptNotes(Arrays.asList());
-        }
-
-        dataService.saveSettings(settings);
-        closeWindow();
-    }
-
-    @FXML
-    private void closeWindow() {
-        if (titleField.getScene() != null && titleField.getScene().getWindow() != null) {
-            ((Stage) titleField.getScene().getWindow()).close();
+        if (dataService != null) {
+            dataService.saveSettings();
+            Alert alert = new Alert(Alert.AlertType.INFORMATION, "Layout scontrino salvato!");
+            alert.show();
         }
     }
 }
