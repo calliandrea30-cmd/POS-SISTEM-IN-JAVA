@@ -27,6 +27,7 @@
             <ComboBox fx:id="paymentFilter" promptText="Metodo Pagamento" prefWidth="150.0" />
             <Button text="Reset Filtri" onAction="#resetFilters" styleClass="action-button, btn-info" />
             <Button text="Stampa Chiusura" onAction="#handlePrintReport" styleClass="action-button, btn-success" />
+            <Button text="Esporta PDF" onAction="#handleExportPDF" styleClass="action-button, btn-warning" />
             <Label fx:id="totalRevenueLabel" text="Totale: € 0.00" style="-fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: green;" />
          </HBox>
 

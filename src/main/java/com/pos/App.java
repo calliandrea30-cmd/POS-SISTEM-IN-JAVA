@@ -23,7 +23,7 @@ public class App extends Application {
         dataService = new DataService();
         printService = new PrintService(dataService.getSettings());
 
-        FXMLLoader loader = new FXMLLoader(App.class.getResource("/com/pos/view/main_layout.fxml"));
+        FXMLLoader loader = new FXMLLoader(App.class.getResource("/com/pos/view/main-view.fxml"));
 
         // Use a controller factory if we wanted to pass dependencies via constructor,
         // but for simplicity with FXML we will get the controller after load and set dependencies.

@@ -1,10 +1,10 @@
 package com.pos.controller;
 
-// import com.lowagie.text.pdf.PdfPCell;
-// import com.lowagie.text.pdf.PdfPTable;
-// import com.lowagie.text.pdf.PdfWriter;
-// import com.lowagie.text.Paragraph;
-// import com.lowagie.text.Document;
+import com.lowagie.text.pdf.PdfPCell;
+import com.lowagie.text.pdf.PdfPTable;
+import com.lowagie.text.pdf.PdfWriter;
+import com.lowagie.text.Paragraph;
+import com.lowagie.text.Document;
 import com.pos.model.Sale;
 import com.pos.service.DataService;
 import com.pos.service.PrintService;
@@ -149,8 +149,7 @@ public class SalesHistoryController {
             showAlert("Errore", "Seleziona una riga.");
             return;
         }
-        // Reprinting a single line item isn't really "Reprint Receipt".
-        // To reprint full receipt, we need to find all items with same receipt_id.
+
         String rid = selected.getReceiptId();
         List<Sale> receiptItems = allSales.stream()
                 .filter(s -> s.getReceiptId().equals(rid))
@@ -158,21 +157,47 @@ public class SalesHistoryController {
 
         if (receiptItems.isEmpty()) return;
 
-        // Convert Sale -> CartItem logic for PrintService?
-        // PrintService expects List<CartItem>.
-        // We need to reconstruct CartItems from Sales.
-        // Problem: Product object is needed for CartItem (color, category, etc).
-        // We can create dummy products.
+        // Reconstruct CartItems
+        List<com.pos.model.CartItem> items = new ArrayList<>();
+        double total = 0.0;
 
-        // ... (Conversion logic would go here, omitting for brevity or using a simplified reprint)
-        showAlert("Info", "Ristampa non completamente implementata (richiede conversione Sale -> Product).");
+        for (Sale s : receiptItems) {
+            if ("SCONTO".equals(s.getItemName()) || s.getItemName().startsWith("PROMO")) {
+                // Skip discount lines in item list, but handle total calculation if needed?
+                // PrintService handles total separately.
+                continue;
+            }
+
+            com.pos.model.Product p = new com.pos.model.Product();
+            p.setName(s.getItemName());
+            p.setPrice(s.getUnitPrice());
+            p.setTicketText(s.getItemName());
+
+            // Try to extract variant name if present "Name (Variant)"
+            // Not strictly necessary for simple reprint but good for correctness
+
+            com.pos.model.CartItem ci = new com.pos.model.CartItem(p, s.getQuantity());
+            ci.setUnitPrice(s.getUnitPrice());
+            items.add(ci);
+            total += s.getSubtotal();
+        }
+
+        // Find discount
+        double discount = receiptItems.stream()
+                .filter(s -> "SCONTO".equals(s.getItemName()) || s.getItemName().startsWith("PROMO"))
+                .mapToDouble(s -> Math.abs(s.getSubtotal()))
+                .sum();
+
+        // Adjust total (Sale subtotal is already net or gross? usually net of line, but discounts are separate lines)
+        // If we sum all positive lines we get gross. Discount lines are negative.
+        // Let's rely on summing positive lines for Gross Total passed to printReceipt.
+
+        new PrintService(dataService.getSettings()).printReceipt(rid, items, total, discount, selected.getTableNumber());
+        showAlert("Successo", "Ristampa inviata.");
     }
 
     @FXML
     private void handlePrintReport() {
-        // Stampa Chiusura (Daily Report Logic but for filtered view?)
-        // Requirement says "Stampa Chiusura", usually implies Daily Report for the selected day.
-        // We'll use the DatePicker value or today.
         LocalDate date = datePicker.getValue();
         String dateStr = (date != null) ? date.toString() : DateUtils.todayFile();
 
@@ -180,6 +205,57 @@ public class SalesHistoryController {
         new PrintService(dataService.getSettings()).printDailyReport(stats);
 
         showAlert("Stampa", "Comando di stampa inviato (Report Chiusura).");
+    }
+
+    @FXML
+    private void handleExportPDF() {
+        FileChooser fc = new FileChooser();
+        fc.setTitle("Salva Report PDF");
+        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("PDF Files", "*.pdf"));
+        fc.setInitialFileName("report_vendite_" + (datePicker.getValue() != null ? datePicker.getValue() : "tutti") + ".pdf");
+        File file = fc.showSaveDialog(salesTable.getScene().getWindow());
+
+        if (file != null) {
+            try {
+                Document document = new Document();
+                PdfWriter.getInstance(document, new FileOutputStream(file));
+                document.open();
+
+                document.add(new Paragraph("Report Vendite"));
+                document.add(new Paragraph("Data Generazione: " + LocalDate.now()));
+                if (datePicker.getValue() != null) {
+                    document.add(new Paragraph("Filtro Data: " + datePicker.getValue()));
+                }
+                document.add(new Paragraph(" "));
+
+                PdfPTable table = new PdfPTable(5);
+                table.addCell("Data/Ora");
+                table.addCell("Scontrino");
+                table.addCell("Articolo");
+                table.addCell("Qtà");
+                table.addCell("Totale");
+
+                for (Sale sale : filteredSales) {
+                    table.addCell(sale.getTimestamp());
+                    table.addCell(sale.getReceiptId());
+                    table.addCell(sale.getItemName());
+                    table.addCell(String.valueOf(sale.getQuantity()));
+                    table.addCell(CurrencyFormatter.format(sale.getSubtotal()));
+                }
+
+                document.add(table);
+
+                document.add(new Paragraph(" "));
+                document.add(new Paragraph(totalRevenueLabel.getText()));
+
+                document.close();
+
+                showAlert("Successo", "PDF esportato correttamente.");
+            } catch (Exception e) {
+                e.printStackTrace();
+                showAlert("Errore", "Errore durante l'esportazione PDF: " + e.getMessage());
+            }
+        }
     }
 
     @FXML

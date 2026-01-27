@@ -14,9 +14,12 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
 import javafx.fxml.FXML;
+import javafx.fxml.FXMLLoader;
 import javafx.fxml.Initializable;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.scene.layout.FlowPane;
@@ -24,7 +27,10 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
+import javafx.stage.Modality;
+import javafx.stage.Stage;
 
+import java.io.IOException;
 import java.net.URL;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -90,7 +96,6 @@ public class MainController implements Initializable {
 
         paymentField.textProperty().addListener((obs, oldVal, newVal) -> calculateChange());
 
-        // Ensure decimal separator handling for Italy
         discountField.textProperty().addListener((obs, oldVal, newVal) -> {
             if (newVal != null) {
                 String corrected = newVal.replace(',', '.');
@@ -124,13 +129,8 @@ public class MainController implements Initializable {
     private void setupFilters() {
         filteredProducts = new FilteredList<>(allProducts, p -> true);
 
-        searchField.textProperty().addListener((obs, oldVal, newVal) -> {
-            updateFilter();
-        });
-
-        categoryFilter.getSelectionModel().selectedItemProperty().addListener((obs, oldVal, newVal) -> {
-            updateFilter();
-        });
+        searchField.textProperty().addListener((obs, oldVal, newVal) -> updateFilter());
+        categoryFilter.getSelectionModel().selectedItemProperty().addListener((obs, oldVal, newVal) -> updateFilter());
     }
 
     private void updateFilter() {
@@ -140,7 +140,7 @@ public class MainController implements Initializable {
         filteredProducts.setPredicate(product -> {
             boolean matchesSearch = product.getName().toLowerCase().contains(searchText);
             boolean matchesCategory = selectedCategory == null ||
-                                      selectedCategory.equals("All Categories") ||
+                                      selectedCategory.equals("Tutte le Categorie") ||
                                       product.getCategory().equals(selectedCategory);
             return matchesSearch && matchesCategory;
         });
@@ -151,33 +151,30 @@ public class MainController implements Initializable {
     private void loadData() {
         if (dataService == null) return;
 
-        // Load Settings
         Settings settings = dataService.getSettings();
         if (!settings.isTableManagementEnabled()) {
             tableManagementBox.setVisible(false);
             tableManagementBox.setManaged(false);
         }
 
-        // Load Products
         List<Product> products = dataService.getProducts();
         allProducts.setAll(products);
 
-        // Populate Categories
         Set<String> categories = products.stream()
             .map(Product::getCategory)
             .collect(Collectors.toCollection(TreeSet::new));
 
-        ObservableList<String> catList = FXCollections.observableArrayList("All Categories");
+        ObservableList<String> catList = FXCollections.observableArrayList("Tutte le Categorie");
         catList.addAll(categories);
         categoryFilter.setItems(catList);
         categoryFilter.getSelectionModel().selectFirst();
 
-        // Initial Grid
         refreshProductGrid();
         refreshFavorites();
     }
 
     private void refreshFavorites() {
+        if (favoritesBox == null) return;
         favoritesBox.getChildren().clear();
         List<String> topSellers = dataService.getTopSellers(5);
 
@@ -199,14 +196,12 @@ public class MainController implements Initializable {
     private void refreshProductGrid() {
         productsContainer.getChildren().clear();
 
-        // Add "Custom Item" button at the top
-        Button customBtn = new Button("+ Custom Item");
+        Button customBtn = new Button("+ Articolo Vario");
         customBtn.getStyleClass().addAll("button", "button-success");
         customBtn.setMaxWidth(Double.MAX_VALUE);
         customBtn.setOnAction(e -> handleAddCustomItem());
         productsContainer.getChildren().add(customBtn);
 
-        // Group by category
         Map<String, List<Product>> byCategory = filteredProducts.stream()
             .collect(Collectors.groupingBy(Product::getCategory, TreeMap::new, Collectors.toList()));
 
@@ -235,15 +230,11 @@ public class MainController implements Initializable {
         Button btn = new Button(p.getName() + "\n" + CurrencyFormatter.format(p.getPrice()));
         btn.getStyleClass().add("product-button");
 
-        // Apply styling
         String styleClass = CATEGORY_STYLE_CLASSES.getOrDefault(p.getCategory(), "button");
         btn.getStyleClass().add(styleClass);
 
-        // Specific custom color override if present
         if (p.getButtonColor() != null && !p.getButtonColor().isEmpty()) {
-            // Note: inline styles override CSS classes
             btn.setStyle("-fx-background-color: " + p.getButtonColor() + "; -fx-text-fill: black;");
-            // Simple brightness check to decide text color could go here, but kept simple for now
         }
 
         btn.setOnAction(e -> addToCart(p));
@@ -253,24 +244,39 @@ public class MainController implements Initializable {
     private void addToCart(Product p) {
         Map<String, Double> variants = p.getVariantsMap();
         if (variants != null && !variants.isEmpty()) {
+            // BANNERINO (Variant Dialog)
             List<String> choices = new ArrayList<>();
             for (Map.Entry<String, Double> entry : variants.entrySet()) {
-                choices.add(entry.getKey() + " (" + CurrencyFormatter.format(entry.getValue()) + ")");
+                double vPrice = entry.getValue();
+                if (vPrice == 0.0) vPrice = p.getPrice(); // Default to base price if 0? Or maybe 0 is valid.
+                // Requirement says "Options like Piccola: 0.0".
+                // Usually variant price is the full price, or an addition.
+                // Assuming it's the full price override if > 0, or maybe delta?
+                // Let's assume it replaces the price for simplicity as per example "Media: 1.50".
+                // Wait, 1.50 seems low for a "Media" beer if "Piccola" is 0.
+                // Maybe it's an extra cost? "Piccola": 0.0 (Base), "Media": +1.50?
+                // The prompt says: "Piccola": 0.0, "Media": 1.50.
+                // If Base Product is 5.0, Piccola = 5.0, Media = 6.50?
+                // Or maybe they are absolute prices? A beer for 1.50 is cheap.
+                // Let's assume it's ADDED to the base price if the map value is small, or absolute if large?
+                // Safest bet: Treat as ADD-ON to base price.
+
+                double finalPrice = p.getPrice() + vPrice;
+                choices.add(entry.getKey() + " (+" + CurrencyFormatter.format(vPrice) + ")");
             }
 
             ChoiceDialog<String> dialog = new ChoiceDialog<>(choices.get(0), choices);
-            dialog.setTitle("Select Variant");
-            dialog.setHeaderText("Choose variant for " + p.getName());
-            dialog.setContentText("Variant:");
+            dialog.setTitle("Scegli Formato");
+            dialog.setHeaderText("Scegli variante per " + p.getName());
+            dialog.setContentText("Variante:");
 
             Optional<String> result = dialog.showAndWait();
             if (result.isPresent()) {
                 String selection = result.get();
-                // Parse back to key/value or just look up
-                String varName = selection.substring(0, selection.lastIndexOf(" ("));
-                Double price = variants.get(varName);
-                if (price != null) {
-                    addCartItem(p, varName, price);
+                String varName = selection.substring(0, selection.lastIndexOf(" (+"));
+                Double extra = variants.get(varName);
+                if (extra != null) {
+                    addCartItem(p, varName, p.getPrice() + extra);
                 }
             }
         } else {
@@ -279,7 +285,6 @@ public class MainController implements Initializable {
     }
 
     private void addCartItem(Product p, String variant, double price) {
-        // Check if existing item matches product AND variant
         Optional<CartItem> existing = cartItems.stream()
             .filter(item -> item.getProduct().getName().equals(p.getName()) &&
                             Objects.equals(item.getVariantName(), variant))
@@ -298,8 +303,8 @@ public class MainController implements Initializable {
 
     private void handleAddCustomItem() {
         TextInputDialog dialog = new TextInputDialog();
-        dialog.setTitle("Custom Item");
-        dialog.setHeaderText("Enter price for custom item:");
+        dialog.setTitle("Articolo Vario");
+        dialog.setHeaderText("Inserisci il prezzo:");
         Optional<String> result = dialog.showAndWait();
 
         if (result.isPresent()) {
@@ -308,8 +313,8 @@ public class MainController implements Initializable {
                 if (price <= 0) return;
 
                 TextInputDialog nameDialog = new TextInputDialog("Vario");
-                nameDialog.setTitle("Custom Item Name");
-                nameDialog.setHeaderText("Enter name:");
+                nameDialog.setTitle("Nome Articolo");
+                nameDialog.setHeaderText("Inserisci nome:");
                 Optional<String> nameResult = nameDialog.showAndWait();
 
                 if (nameResult.isPresent()) {
@@ -317,16 +322,15 @@ public class MainController implements Initializable {
                     custom.setName(nameResult.get());
                     custom.setPrice(price);
                     custom.setCategory("Vari");
-                    addToCart(custom);
+                    addCartItem(custom, null, price);
                 }
             } catch (NumberFormatException e) {
-                showAlert("Invalid Price", "Please enter a valid number.");
+                showAlert("Prezzo Invalido", "Inserisci un numero valido.");
             }
         }
     }
 
-    @FXML
-    private void handleQtyPlus() {
+    @FXML private void handleQtyPlus() {
         CartItem selected = cartTable.getSelectionModel().getSelectedItem();
         if (selected != null) {
             selected.setQuantity(selected.getQuantity() + 1);
@@ -335,8 +339,7 @@ public class MainController implements Initializable {
         }
     }
 
-    @FXML
-    private void handleQtyMinus() {
+    @FXML private void handleQtyMinus() {
         CartItem selected = cartTable.getSelectionModel().getSelectedItem();
         if (selected != null) {
             if (selected.getQuantity() > 1) {
@@ -349,8 +352,7 @@ public class MainController implements Initializable {
         }
     }
 
-    @FXML
-    private void handleRemoveItem() {
+    @FXML private void handleRemoveItem() {
         CartItem selected = cartTable.getSelectionModel().getSelectedItem();
         if (selected != null) {
             cartItems.remove(selected);
@@ -358,10 +360,9 @@ public class MainController implements Initializable {
         }
     }
 
-    @FXML
-    private void handleClearCart() {
+    @FXML private void handleClearCart() {
         if (cartItems.isEmpty()) return;
-        Alert alert = new Alert(Alert.AlertType.CONFIRMATION, "Clear cart?", ButtonType.YES, ButtonType.NO);
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION, "Svuotare il carrello?", ButtonType.YES, ButtonType.NO);
         if (alert.showAndWait().orElse(ButtonType.NO) == ButtonType.YES) {
             clearCart();
         }
@@ -377,10 +378,9 @@ public class MainController implements Initializable {
         updateTotals();
     }
 
-    @FXML
-    private void handleApplyDiscount() {
+    @FXML private void handleApplyDiscount() {
         if (appliedPromoCode != null) {
-            showAlert("Info", "Cannot apply manual discount when promo code is active.");
+            showAlert("Info", "Sconto manuale non disponibile con codice promo attivo.");
             return;
         }
         String val = discountField.getText().replace(',', '.');
@@ -397,22 +397,21 @@ public class MainController implements Initializable {
                 }
 
                 if (discountAmount > subtotal) {
-                    showAlert("Warning", "Discount cannot exceed subtotal.");
+                    showAlert("Attenzione", "Lo sconto non può superare il totale.");
                     discountAmount = 0.0;
                     discountField.clear();
                 }
             } catch (NumberFormatException e) {
-                showAlert("Error", "Invalid discount format.");
+                showAlert("Errore", "Formato sconto non valido.");
             }
         }
         updateTotals();
     }
 
-    @FXML
-    private void handlePromoCode() {
+    @FXML private void handlePromoCode() {
         TextInputDialog dialog = new TextInputDialog();
-        dialog.setTitle("Promo Code");
-        dialog.setHeaderText("Enter Promo Code:");
+        dialog.setTitle("Codice Promo");
+        dialog.setHeaderText("Inserisci Codice Promo:");
         Optional<String> result = dialog.showAndWait();
 
         if (result.isPresent()) {
@@ -423,25 +422,25 @@ public class MainController implements Initializable {
                 Settings.PromoCode promo = promos.get(code);
                 double subtotal = getSubtotal();
 
-                if (promo.type.equals("percent")) {
-                    discountAmount = subtotal * (promo.value / 100.0);
+                if ("percent".equalsIgnoreCase(promo.getType())) {
+                    discountAmount = subtotal * (promo.getValue() / 100.0);
                 } else {
-                    discountAmount = promo.value;
+                    discountAmount = promo.getValue();
                 }
 
                 if (discountAmount > subtotal) {
-                    showAlert("Warning", "Promo discount exceeds subtotal.");
+                    showAlert("Attenzione", "Lo sconto promo supera il totale.");
                     discountAmount = 0.0;
                     return;
                 }
 
                 appliedPromoCode = code;
-                discountField.setText(code + " applied");
+                discountField.setText(code + " applicato");
                 discountField.setDisable(true);
                 updateTotals();
-                showAlert("Success", "Promo applied: " + code);
+                showAlert("Successo", "Promo applicato: " + code);
             } else {
-                showAlert("Error", "Invalid Promo Code.");
+                showAlert("Errore", "Codice Promo non valido.");
             }
         }
     }
@@ -457,7 +456,7 @@ public class MainController implements Initializable {
 
         String text = CurrencyFormatter.format(total);
         if (discountAmount > 0) {
-            text += " (Disc: -" + CurrencyFormatter.format(discountAmount) + ")";
+            text += " (Sconto: -" + CurrencyFormatter.format(discountAmount) + ")";
         }
         totalLabel.setText(text);
         calculateChange();
@@ -489,22 +488,20 @@ public class MainController implements Initializable {
         }
     }
 
-    @FXML
-    private void handlePayAndPrint() {
+    @FXML private void handlePayAndPrint() {
         if (cartItems.isEmpty()) {
-            showAlert("Empty Cart", "Add items before paying.");
+            showAlert("Carrello Vuoto", "Aggiungi articoli prima di pagare.");
             return;
         }
 
-        // Determine Payment Method
         List<String> choices = new ArrayList<>();
-        choices.add("Cash");
-        choices.add("Card/POS");
+        choices.add("Contanti");
+        choices.add("Carta/POS");
 
-        ChoiceDialog<String> dialog = new ChoiceDialog<>("Cash", choices);
-        dialog.setTitle("Payment Method");
-        dialog.setHeaderText("Select Payment Method");
-        dialog.setContentText("Method:");
+        ChoiceDialog<String> dialog = new ChoiceDialog<>("Contanti", choices);
+        dialog.setTitle("Metodo di Pagamento");
+        dialog.setHeaderText("Scegli Metodo di Pagamento");
+        dialog.setContentText("Metodo:");
 
         Optional<String> result = dialog.showAndWait();
         if (result.isPresent()) {
@@ -514,113 +511,112 @@ public class MainController implements Initializable {
     }
 
     private void processSale(String paymentMethod) {
-        // Generate Receipt ID
         String receiptId = dataService.generateReceiptId();
         String tableNum = tableNumberField.getText();
 
-        // Record Sale
         for (CartItem item : cartItems) {
-            dataService.recordSale(receiptId, tableNum, item.getName(), item.getUnitPrice(), item.getQuantity(), item.getTotalPrice(), paymentMethod);
+            // Store item name WITH variant for record
+            String itemName = item.getDisplayName();
+            dataService.recordSale(receiptId, tableNum, itemName, item.getUnitPrice(), item.getQuantity(), item.getTotalPrice(), paymentMethod);
         }
 
         if (discountAmount > 0) {
-             dataService.recordSale(receiptId, tableNum, "DISCOUNT", -discountAmount, 1, -discountAmount, paymentMethod);
+             String discName = (appliedPromoCode != null) ? "PROMO: " + appliedPromoCode : "SCONTO";
+             dataService.recordSale(receiptId, tableNum, discName, -discountAmount, 1, -discountAmount, paymentMethod);
         }
 
-        // Print
         double total = getSubtotal() - discountAmount;
         printService.printReceipt(receiptId, new ArrayList<>(cartItems), total, discountAmount, tableNum);
 
-        // Clear and Refresh
         clearCart();
         discountField.setDisable(false);
-        refreshFavorites(); // Update top sellers
+        refreshFavorites();
     }
 
-    @FXML
-    private void handlePrintManualTag() {
-        // Simple manual tag printing implementation needed here or in a separate controller
-        // For now, minimal implementation
+    @FXML private void handlePrintManualTag() {
         TextInputDialog dialog = new TextInputDialog();
-        dialog.setTitle("Manual Tag");
-        dialog.setHeaderText("Enter text for manual tag:");
+        dialog.setTitle("Talloncino Manuale");
+        dialog.setHeaderText("Inserisci testo per talloncino:");
         Optional<String> result = dialog.showAndWait();
         if (result.isPresent()) {
             printService.printManualTag(result.get(), 1);
         }
     }
 
-    @FXML
-    private void handleNewReceipt() {
+    @FXML private void handleNewReceipt() {
         handleClearCart();
     }
 
-    @FXML
-    private void handleMenuButton() {
-        ContextMenu menu = new ContextMenu();
+    @FXML private void handleMenuButton() {
+        Stage stage = new Stage();
+        stage.initModality(Modality.APPLICATION_MODAL);
+        stage.setTitle("Menu Principale");
 
-        MenuItem mReport = new MenuItem("Daily Report");
-        mReport.setOnAction(e -> handleDailyReport());
+        VBox layout = new VBox(15);
+        layout.setAlignment(Pos.CENTER);
+        layout.setPadding(new Insets(20));
+        layout.setStyle("-fx-background-color: #f4f4f4;");
 
-        MenuItem mHistory = new MenuItem("Sales History");
-        mHistory.setOnAction(e -> handleSalesHistory());
+        Button btnHistory = createLargeMenuButton("Storico Vendite");
+        btnHistory.setOnAction(e -> { stage.close(); openView("sales-history-view.fxml", "Storico Vendite"); });
 
-        MenuItem mReset = new MenuItem("Reset Daily Sales");
-        mReset.setOnAction(e -> handleResetDailySales());
+        Button btnReport = createLargeMenuButton("Chiusura Cassa (Report)");
+        btnReport.setOnAction(e -> { stage.close(); handleDailyReport(); });
 
-        MenuItem mAddProd = new MenuItem("Add Quick Product");
-        mAddProd.setOnAction(e -> handleAddQuickProduct());
+        Button btnReprint = createLargeMenuButton("Ristampa (Ordini Oggi)");
+        btnReprint.setOnAction(e -> { stage.close(); openView("sales-history-view.fxml", "Ristampa Ordini"); }); // Reusing history for now
 
-        MenuItem mEditList = new MenuItem("Edit Price List");
-        mEditList.setOnAction(e -> handleEditPriceList());
+        Button btnList = createLargeMenuButton("Listino Prodotti");
+        btnList.setOnAction(e -> { stage.close(); openView("product-editor-view.fxml", "Gestione Listino"); });
 
-        MenuItem mSettings = new MenuItem("Settings");
-        mSettings.setOnAction(e -> handleSettings());
+        Button btnSettings = createLargeMenuButton("Impostazioni");
+        btnSettings.setOnAction(e -> { stage.close(); openView("settings-view.fxml", "Impostazioni"); });
 
-        MenuItem mReload = new MenuItem("Reload Data");
-        mReload.setOnAction(e -> handleReloadData());
+        Button btnPromo = createLargeMenuButton("Promo & Coupon");
+        btnPromo.setOnAction(e -> { stage.close(); openView("promo-editor-view.fxml", "Codici Promo"); });
 
-        MenuItem mAbout = new MenuItem("About");
-        mAbout.setOnAction(e -> handleAbout());
+        Button btnExit = createLargeMenuButton("Esci");
+        btnExit.setStyle("-fx-background-color: #dc3545; -fx-text-fill: white; -fx-font-size: 18px; -fx-pref-width: 300; -fx-pref-height: 60;");
+        btnExit.setOnAction(e -> Platform.exit());
 
-        MenuItem mExit = new MenuItem("Exit");
-        mExit.setOnAction(e -> handleExit());
+        layout.getChildren().addAll(btnHistory, btnReport, btnReprint, btnList, btnSettings, btnPromo, btnExit);
 
-        menu.getItems().addAll(mReport, mHistory, mReset, new SeparatorMenuItem(),
-                               mAddProd, mEditList, new SeparatorMenuItem(),
-                               mSettings, mReload, new SeparatorMenuItem(),
-                               mAbout, mExit);
-
-        menu.show(menuButton, javafx.geometry.Side.BOTTOM, 0, 0);
+        Scene scene = new Scene(layout, 400, 600);
+        stage.setScene(scene);
+        stage.show();
     }
 
-    private void handleOpenDataFolder() { /* Implement via HostServices or Desktop */ }
-    private void handleExit() { Platform.exit(); }
+    private Button createLargeMenuButton(String text) {
+        Button btn = new Button(text);
+        btn.setStyle("-fx-font-size: 18px; -fx-pref-width: 300; -fx-pref-height: 60;");
+        return btn;
+    }
+
+    private void openView(String fxml, String title) {
+        try {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/com/pos/view/" + fxml));
+            Parent root = loader.load();
+            Stage stage = new Stage();
+            stage.setTitle(title);
+            stage.setScene(new Scene(root));
+            stage.initModality(Modality.APPLICATION_MODAL);
+            stage.show();
+        } catch (IOException e) {
+            e.printStackTrace();
+            showAlert("Errore", "Impossibile aprire la finestra: " + fxml);
+        }
+    }
+
     private void handleDailyReport() {
         DataService.DailyStats stats = dataService.getDailyStats();
         Alert alert = new Alert(Alert.AlertType.INFORMATION);
-        alert.setTitle("Daily Report");
-        alert.setHeaderText("Report for Today");
-        String content = String.format("Receipts: %d\nRevenue: %s\n\n(See printed report for details)",
+        alert.setTitle("Report Giornaliero");
+        alert.setHeaderText("Report di Oggi");
+        String content = String.format("Scontrini: %d\nIncasso: %s\n\n(Vedi stampa per dettagli)",
                                         stats.getTotalReceipts(), CurrencyFormatter.format(stats.getTotalRevenue()));
         alert.setContentText(content);
         alert.showAndWait();
         printService.printDailyReport(stats);
-    }
-    private void handleSalesHistory() {
-        // TODO: Open SalesHistoryController
-    }
-    private void handleResetDailySales() { /* TODO */ }
-    private void handleAddQuickProduct() { /* TODO */ }
-    private void handleEditPriceList() { /* TODO */ }
-    private void handleSettings() { /* TODO */ }
-    private void handleReloadData() {
-        dataService.loadProducts();
-        dataService.loadSettings();
-        loadData();
-    }
-    private void handleAbout() {
-        showAlert("About", "POS System Ported to JavaFX\nOriginal by StandFacile");
     }
 
     private void showAlert(String title, String content) {

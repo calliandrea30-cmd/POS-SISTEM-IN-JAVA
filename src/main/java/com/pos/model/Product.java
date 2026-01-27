@@ -121,13 +121,12 @@ public class Product {
     }
 
     public Map<String, Double> getVariantsMap() {
-        if (variants == null || variants.isEmpty()) {
+        if (variants == null || variants.isEmpty() || variants.equals("[]")) {
             return new HashMap<>();
         }
         try {
             return mapper.readValue(variants, new TypeReference<Map<String, Double>>() {});
         } catch (IOException e) {
-            e.printStackTrace();
             return new HashMap<>();
         }
     }
@@ -136,7 +135,6 @@ public class Product {
         try {
             this.variants = mapper.writeValueAsString(map);
         } catch (IOException e) {
-            e.printStackTrace();
             this.variants = "{}";
         }
     }

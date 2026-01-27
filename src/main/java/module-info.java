@@ -7,6 +7,7 @@ module com.pos {
     requires com.fasterxml.jackson.databind;
     requires com.fasterxml.jackson.core;
     requires com.opencsv;
+    requires com.github.librepdf.openpdf;
 
     opens com.pos to javafx.fxml;
     opens com.pos.controller to javafx.fxml;
