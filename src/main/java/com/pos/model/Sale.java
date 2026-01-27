@@ -14,13 +14,13 @@ public class Sale {
     private String tableNumber;
 
     @CsvBindByName(column = "item")
-    private String itemName;
+    private String item;
 
     @CsvBindByName(column = "unit_price")
     private double unitPrice;
 
     @CsvBindByName(column = "qty")
-    private int quantity;
+    private int qty;
 
     @CsvBindByName(column = "subtotal")
     private double subtotal;
@@ -31,78 +31,45 @@ public class Sale {
     public Sale() {
     }
 
-    public Sale(String timestamp, String receiptId, String tableNumber, String itemName, double unitPrice, int quantity, double subtotal, String paymentMethod) {
+    public Sale(String timestamp, String receiptId, String tableNumber, String item, double unitPrice, int qty, double subtotal, String paymentMethod) {
         this.timestamp = timestamp;
         this.receiptId = receiptId;
         this.tableNumber = tableNumber;
-        this.itemName = itemName;
+        this.item = item;
         this.unitPrice = unitPrice;
-        this.quantity = quantity;
+        this.qty = qty;
         this.subtotal = subtotal;
         this.paymentMethod = paymentMethod;
     }
 
-    public String getTimestamp() {
-        return timestamp;
-    }
+    // Getters and Setters
 
-    public void setTimestamp(String timestamp) {
-        this.timestamp = timestamp;
-    }
+    public String getTimestamp() { return timestamp; }
+    public void setTimestamp(String timestamp) { this.timestamp = timestamp; }
 
-    public String getReceiptId() {
-        return receiptId;
-    }
+    public String getReceiptId() { return receiptId; }
+    public void setReceiptId(String receiptId) { this.receiptId = receiptId; }
 
-    public void setReceiptId(String receiptId) {
-        this.receiptId = receiptId;
-    }
+    public String getTableNumber() { return tableNumber; }
+    public void setTableNumber(String tableNumber) { this.tableNumber = tableNumber; }
 
-    public String getTableNumber() {
-        return tableNumber;
-    }
+    public String getItem() { return item; }
+    public void setItem(String item) { this.item = item; }
 
-    public void setTableNumber(String tableNumber) {
-        this.tableNumber = tableNumber;
-    }
+    public double getUnitPrice() { return unitPrice; }
+    public void setUnitPrice(double unitPrice) { this.unitPrice = unitPrice; }
 
-    public String getItemName() {
-        return itemName;
-    }
+    public int getQty() { return qty; }
+    public void setQty(int qty) { this.qty = qty; }
 
-    public void setItemName(String itemName) {
-        this.itemName = itemName;
-    }
+    public int getQuantity() { return qty; }
+    public void setQuantity(int qty) { this.qty = qty; }
 
-    public double getUnitPrice() {
-        return unitPrice;
-    }
+    public String getItemName() { return item; }
 
-    public void setUnitPrice(double unitPrice) {
-        this.unitPrice = unitPrice;
-    }
+    public double getSubtotal() { return subtotal; }
+    public void setSubtotal(double subtotal) { this.subtotal = subtotal; }
 
-    public int getQuantity() {
-        return quantity;
-    }
-
-    public void setQuantity(int quantity) {
-        this.quantity = quantity;
-    }
-
-    public double getSubtotal() {
-        return subtotal;
-    }
-
-    public void setSubtotal(double subtotal) {
-        this.subtotal = subtotal;
-    }
-
-    public String getPaymentMethod() {
-        return paymentMethod;
-    }
-
-    public void setPaymentMethod(String paymentMethod) {
-        this.paymentMethod = paymentMethod;
-    }
+    public String getPaymentMethod() { return paymentMethod; }
+    public void setPaymentMethod(String paymentMethod) { this.paymentMethod = paymentMethod; }
 }

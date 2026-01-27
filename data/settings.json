@@ -1,0 +1,31 @@
+{
+  "receipt_title" : "POS System",
+  "receipt_notes" : null,
+  "receipt_logo_path" : null,
+  "receipt_logo_base64" : null,
+  "receipt_logo_size" : 100,
+  "receipt_font_size" : 12,
+  "receipt_text_align" : "center",
+  "receipt_use_bold_title" : true,
+  "receipt_use_italic_title" : false,
+  "receipt_use_underline_title" : false,
+  "receipt_use_logo" : false,
+  "management_password" : null,
+  "theme" : null,
+  "printer_config" : {
+    "type" : "standard",
+    "printer_service_name" : null,
+    "usb_vendor_id" : null,
+    "usb_product_id" : null,
+    "network_ip" : null
+  },
+  "print_individual_tickets" : true,
+  "print_summary_ticket" : true,
+  "table_management_enabled" : false,
+  "current_business_date" : null,
+  "promo_codes" : { },
+  "tag_templates" : null,
+  "fortune_enabled" : false,
+  "fortune_interval" : 50,
+  "fortune_promo_code" : null
+}

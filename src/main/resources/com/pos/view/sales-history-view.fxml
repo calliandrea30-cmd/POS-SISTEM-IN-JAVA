@@ -14,7 +14,8 @@
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.VBox?>
 
-<BorderPane prefHeight="700.0" prefWidth="1000.0" stylesheets="@../../../css/styles.css" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.pos.controller.SalesHistoryController">
+<?import javafx.scene.control.ComboBox?>
+<BorderPane prefHeight="700.0" prefWidth="1000.0" stylesheets="@styles.css" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.pos.controller.SalesHistoryController">
    <top>
       <VBox spacing="10.0" BorderPane.alignment="CENTER">
          <padding>
@@ -23,8 +24,10 @@
          <HBox spacing="10.0" alignment="CENTER_LEFT">
             <Label styleClass="header-label" text="Storico Vendite" />
             <DatePicker fx:id="datePicker" promptText="Filtra per data" />
+            <ComboBox fx:id="paymentFilter" promptText="Metodo Pagamento" prefWidth="150.0" />
             <Button text="Reset Filtri" onAction="#resetFilters" styleClass="action-button, btn-info" />
-            <Button text="Esporta PDF" onAction="#handleExportPDF" styleClass="action-button, btn-success" />
+            <Button text="Stampa Chiusura" onAction="#handlePrintReport" styleClass="action-button, btn-success" />
+            <Label fx:id="totalRevenueLabel" text="Totale: € 0.00" style="-fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: green;" />
          </HBox>
 
          <HBox spacing="20.0" prefHeight="250.0">

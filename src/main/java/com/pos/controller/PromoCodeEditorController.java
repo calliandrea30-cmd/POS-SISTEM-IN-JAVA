@@ -36,7 +36,7 @@ public class PromoCodeEditorController {
         colCode.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getKey()));
         colType.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getValue().getType()));
         colValue.setCellValueFactory(d -> new SimpleStringProperty(String.valueOf(d.getValue().getValue().getValue())));
-        colDesc.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getValue().getDesc()));
+        colDesc.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getValue().getDescription()));
 
         promoTable.setItems(promoList);
     }
@@ -57,7 +57,7 @@ public class PromoCodeEditorController {
             Settings.PromoCode p = new Settings.PromoCode();
             p.setType("percent");
             p.setValue(10);
-            p.setDesc("Nuovo Promo");
+            p.setDescription("Nuovo Promo");
 
             settings.getPromoCodes().put(code, p);
             refreshList();

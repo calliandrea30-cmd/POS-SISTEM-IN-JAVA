@@ -61,6 +61,10 @@ public class DataService {
         return imagesPath;
     }
 
+    public List<Product> getProducts() {
+        return loadProducts();
+    }
+
     public List<Product> loadProducts() {
         Path path = dataPath.resolve(PRODUCTS_FILE);
         if (!Files.exists(path)) {
@@ -93,11 +97,18 @@ public class DataService {
 
     private List<Product> createDefaultProducts() {
         List<Product> list = new ArrayList<>();
-        list.add(new Product("Panino salamella", 5.0, "Cucina", "CUCINA", "#FF6B6B", "[]"));
-        list.add(new Product("Patatine", 3.0, "Cucina", "CUCINA", "#FF6B6B", "[]"));
-        list.add(new Product("Birra media", 5.0, "Bar", "BIRRA", "#4ECDC4", "[]"));
-        list.add(new Product("Acqua", 1.5, "Bar", "", "#45B7D1", "[]"));
+        list.add(new Product("Panino salamella", 5.0, "Cucina", "CUCINA", "#FF6B6B", "[]", null, "{}"));
+        list.add(new Product("Patatine", 3.0, "Cucina", "CUCINA", "#FF6B6B", "[]", null, "{}"));
+        list.add(new Product("Birra media", 5.0, "Bar", "BIRRA", "#4ECDC4", "[]", null, "{}"));
+        list.add(new Product("Acqua", 1.5, "Bar", "", "#45B7D1", "[]", null, "{}"));
         return list;
+    }
+
+    public Settings getSettings() {
+        if (this.currentSettings == null) {
+            loadSettings();
+        }
+        return this.currentSettings;
     }
 
     public Settings loadSettings() {
@@ -105,6 +116,7 @@ public class DataService {
         if (!Files.exists(path)) {
             LOGGER.info("Settings file not found, creating default.");
             Settings defaults = new Settings();
+            defaults.setCurrentBusinessDate(DateUtils.todayFile());
             saveSettings(defaults);
             this.currentSettings = defaults;
             return defaults;
@@ -134,6 +146,25 @@ public class DataService {
         }
     }
 
+    public void saveSettings() {
+        if (currentSettings != null) {
+            saveSettings(currentSettings);
+        }
+    }
+
+    public synchronized void recordSale(String receiptId, String tableNum, String item, double unitPrice, int qty, double subtotal, String method) {
+        Sale sale = new Sale();
+        sale.setTimestamp(DateUtils.nowIso());
+        sale.setReceiptId(receiptId);
+        sale.setTableNumber(tableNum);
+        sale.setItem(item);
+        sale.setUnitPrice(unitPrice);
+        sale.setQuantity(qty);
+        sale.setSubtotal(subtotal);
+        sale.setPaymentMethod(method);
+        recordSale(sale);
+    }
+
     public synchronized void recordSale(Sale sale) {
         String dateStr = (currentSettings != null) ? currentSettings.getCurrentBusinessDate() : DateUtils.todayFile();
         String filename = dateStr + "-sales.csv";
@@ -149,7 +180,7 @@ public class DataService {
                      escape(sale.getTimestamp()),
                      escape(sale.getReceiptId()),
                      escape(sale.getTableNumber()),
-                     escape(sale.getItemName()),
+                     escape(sale.getItem()),
                      sale.getUnitPrice(),
                      sale.getQuantity(),
                      sale.getSubtotal(),
@@ -190,7 +221,7 @@ public class DataService {
                     uniqueReceipts.add(sale.getReceiptId());
                 }
 
-                String itemName = sale.getItemName();
+                String itemName = sale.getItem();
                 if (itemName != null && !itemName.isEmpty() && !itemName.startsWith("SCONTO")) {
                     itemQuantities.put(itemName, itemQuantities.getOrDefault(itemName, 0) + sale.getQuantity());
                 }
@@ -249,6 +280,37 @@ public class DataService {
         LOGGER.info("Business Day reset to: " + newDate);
     }
 
+    public synchronized String generateReceiptId() {
+        // Logic: YYYYMMDD-NNN
+        // We need to scan today's file to find the max NNN
+        String dateStr = (currentSettings != null) ? currentSettings.getCurrentBusinessDate() : DateUtils.todayFile();
+        String prefix = dateStr.replace("-", "");
+
+        int maxId = 0;
+        DailyStats stats = getDailyStats(); // Re-reading file, slightly inefficient but safe
+        // However, stats doesn't give us IDs. We need to look at raw file or keep state.
+        // Let's read the file to find the last ID matching prefix.
+
+        String filename = dateStr + "-sales.csv";
+        Path path = salesPath.resolve(filename);
+        if (Files.exists(path)) {
+            try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+                List<Sale> sales = new CsvToBeanBuilder<Sale>(reader).withType(Sale.class).build().parse();
+                for (Sale s : sales) {
+                    String rid = s.getReceiptId();
+                    if (rid != null && rid.startsWith(prefix + "-")) {
+                        try {
+                            int num = Integer.parseInt(rid.substring(rid.lastIndexOf('-') + 1));
+                            if (num > maxId) maxId = num;
+                        } catch (NumberFormatException ignored) {}
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+
+        return String.format("%s-%03d", prefix, maxId + 1);
+    }
+
     public List<String> getTopSellers(int limit) {
         Map<String, Integer> globalQuantities = new HashMap<>();
 
@@ -263,7 +325,7 @@ public class DataService {
                                     .build()
                                     .parse();
                             for (Sale sale : sales) {
-                                String item = sale.getItemName();
+                                String item = sale.getItem();
                                 if (item != null && !item.isEmpty() && !item.startsWith("SCONTO")) {
                                     globalQuantities.put(item, globalQuantities.getOrDefault(item, 0) + sale.getQuantity());
                                 }

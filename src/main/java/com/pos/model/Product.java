@@ -1,6 +1,12 @@
 package com.pos.model;
 
 import com.opencsv.bean.CsvBindByName;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
 
 public class Product {
 
@@ -25,28 +31,21 @@ public class Product {
     @CsvBindByName(column = "image_path")
     private String imagePath;
 
-    @CsvBindByName(column = "stock_qty")
-    private int stockQuantity;
+    @CsvBindByName(column = "variants")
+    private String variants; // JSON string: {"Small": 5.0, "Large": 8.0}
 
     @CsvBindByName(column = "manage_stock")
     private boolean manageStock;
 
+    @CsvBindByName(column = "stock_qty")
+    private Integer stockQuantity;
+
+    private static final ObjectMapper mapper = new ObjectMapper();
+
     public Product() {
     }
 
-    public Product(String name, double price, String category, String ticketText, String buttonColor, String advancedPrint) {
-        this.name = name;
-        this.price = price;
-        this.category = category;
-        this.ticketText = ticketText;
-        this.buttonColor = buttonColor;
-        this.advancedPrint = advancedPrint;
-        this.manageStock = false;
-        this.stockQuantity = 0;
-    }
-
-    // Extended constructor
-    public Product(String name, double price, String category, String ticketText, String buttonColor, String advancedPrint, String imagePath, int stockQuantity, boolean manageStock) {
+    public Product(String name, double price, String category, String ticketText, String buttonColor, String advancedPrint, String imagePath, String variants) {
         this.name = name;
         this.price = price;
         this.category = category;
@@ -54,8 +53,7 @@ public class Product {
         this.buttonColor = buttonColor;
         this.advancedPrint = advancedPrint;
         this.imagePath = imagePath;
-        this.stockQuantity = stockQuantity;
-        this.manageStock = manageStock;
+        this.variants = variants;
     }
 
     public String getName() {
@@ -114,33 +112,43 @@ public class Product {
         this.imagePath = imagePath;
     }
 
-    public int getStockQuantity() {
-        return stockQuantity;
+    public String getVariants() {
+        return variants;
     }
 
-    public void setStockQuantity(int stockQuantity) {
-        this.stockQuantity = stockQuantity;
+    public void setVariants(String variants) {
+        this.variants = variants;
     }
 
-    public void decreaseStock(int qty) {
-        this.stockQuantity -= qty;
+    public Map<String, Double> getVariantsMap() {
+        if (variants == null || variants.isEmpty()) {
+            return new HashMap<>();
+        }
+        try {
+            return mapper.readValue(variants, new TypeReference<Map<String, Double>>() {});
+        } catch (IOException e) {
+            e.printStackTrace();
+            return new HashMap<>();
+        }
     }
 
-    public boolean isManageStock() {
-        return manageStock;
+    public void setVariantsMap(Map<String, Double> map) {
+        try {
+            this.variants = mapper.writeValueAsString(map);
+        } catch (IOException e) {
+            e.printStackTrace();
+            this.variants = "{}";
+        }
     }
 
-    public void setManageStock(boolean manageStock) {
-        this.manageStock = manageStock;
-    }
+    public boolean isManageStock() { return manageStock; }
+    public void setManageStock(boolean manageStock) { this.manageStock = manageStock; }
+
+    public Integer getStockQuantity() { return stockQuantity; }
+    public void setStockQuantity(Integer stockQuantity) { this.stockQuantity = stockQuantity; }
 
     @Override
     public String toString() {
-        return "Product{" +
-                "name='" + name + '\'' +
-                ", price=" + price +
-                ", category='" + category + '\'' +
-                ", stock=" + stockQuantity +
-                '}';
+        return name;
     }
 }

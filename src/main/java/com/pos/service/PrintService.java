@@ -141,6 +141,19 @@ public class PrintService {
         }
         builder.text("\nGrazie e Arrivederci!\n");
 
+        // 6. FOOTER IMAGE
+        if (settings.getReceiptFooterImagePath() != null) {
+            try {
+                File imgFile = new File(settings.getReceiptFooterImagePath());
+                if (imgFile.exists()) {
+                    BufferedImage image = ImageIO.read(imgFile);
+                    builder.printImage(image);
+                }
+            } catch (Exception e) {
+                LOGGER.warning("Impossibile stampare footer image: " + e.getMessage());
+            }
+        }
+
         builder.feed(4); // Avanza carta
         builder.cut();   // Taglia
 
@@ -230,20 +243,22 @@ public class PrintService {
         }
     }
 
-    public void printManualTag(String content) {
+    public void printManualTag(String content, int quantity) {
         javax.print.PrintService service = resolvePrintService();
         if (service == null) return;
         try {
-            EscPosBuilder builder = new EscPosBuilder();
-            builder.init();
-            builder.alignCenter();
-            builder.setTextSize(2, 2);
-            builder.text(content + "\n");
-            builder.setTextSize(1, 1);
-            builder.text(DateUtils.nowTime() + "\n");
-            builder.feed(3);
-            builder.cut();
-            printBytes(service, builder.getBytes());
+            for (int i = 0; i < quantity; i++) {
+                EscPosBuilder builder = new EscPosBuilder();
+                builder.init();
+                builder.alignCenter();
+                builder.setTextSize(2, 2);
+                builder.text(content + "\n");
+                builder.setTextSize(1, 1);
+                builder.text(DateUtils.nowTime() + "\n");
+                builder.feed(3);
+                builder.cut();
+                printBytes(service, builder.getBytes());
+            }
         } catch (Exception e) { LOGGER.log(Level.SEVERE, "Errore manual tag", e); }
     }
 

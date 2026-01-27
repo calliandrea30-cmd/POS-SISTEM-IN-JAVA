@@ -1,10 +1,10 @@
 package com.pos.controller;
 
-import com.lowagie.text.pdf.PdfPCell;
-import com.lowagie.text.pdf.PdfPTable;
-import com.lowagie.text.pdf.PdfWriter;
-import com.lowagie.text.Paragraph;
-import com.lowagie.text.Document;
+// import com.lowagie.text.pdf.PdfPCell;
+// import com.lowagie.text.pdf.PdfPTable;
+// import com.lowagie.text.pdf.PdfWriter;
+// import com.lowagie.text.Paragraph;
+// import com.lowagie.text.Document;
 import com.pos.model.Sale;
 import com.pos.service.DataService;
 import com.pos.service.PrintService;
@@ -32,6 +32,8 @@ import java.util.stream.Collectors;
 public class SalesHistoryController {
 
     @FXML private DatePicker datePicker;
+    @FXML private ComboBox<String> paymentFilter;
+    @FXML private Label totalRevenueLabel;
     @FXML private PieChart categoryChart;
     @FXML private BarChart<String, Number> hourlyChart;
     @FXML private TableView<Sale> salesTable;
@@ -76,37 +78,45 @@ public class SalesHistoryController {
     }
 
     private void setupFilters() {
-        datePicker.valueProperty().addListener((obs, oldVal, newVal) -> {
-            filteredSales.setPredicate(sale -> {
-                if (newVal == null) return true;
-                // Sale timestamp is ISO (yyyy-MM-dd'T'HH:mm:ss)
-                return sale.getTimestamp().startsWith(newVal.toString());
-            });
-            updateCharts();
+        paymentFilter.getItems().addAll("Tutti", "Contanti", "Carta/POS");
+        paymentFilter.getSelectionModel().selectFirst();
+
+        datePicker.valueProperty().addListener((obs, oldVal, newVal) -> updatePredicate());
+        paymentFilter.valueProperty().addListener((obs, oldVal, newVal) -> updatePredicate());
+    }
+
+    private void updatePredicate() {
+        LocalDate date = datePicker.getValue();
+        String payment = paymentFilter.getValue();
+
+        filteredSales.setPredicate(sale -> {
+            boolean matchDate = (date == null) || sale.getTimestamp().startsWith(date.toString());
+            boolean matchPayment = (payment == null || payment.equals("Tutti")) ||
+                                   (payment.equals("Contanti") && "Contanti".equalsIgnoreCase(sale.getPaymentMethod())) ||
+                                   (payment.equals("Carta/POS") && !"Contanti".equalsIgnoreCase(sale.getPaymentMethod()));
+            return matchDate && matchPayment;
         });
+        updateCharts();
     }
 
     private void updateCharts() {
-        // Pie Chart: Categories (Need to map item -> category, but Sale only has item name.
-        // We can approximate or load products. For speed, let's group by item name top 5 or something.)
-        // Or if DataService has product map.
-        // Let's just group by Item Name for now as category isn't in Sale.
-
         Map<String, Double> salesByItem = new HashMap<>();
         Map<String, Double> salesByHour = new HashMap<>();
+        double totalRevenue = 0.0;
 
         for (Sale sale : filteredSales) {
+            totalRevenue += sale.getSubtotal();
             if ("SCONTO".equals(sale.getItemName())) continue;
 
-            // Item Revenue
             salesByItem.put(sale.getItemName(), salesByItem.getOrDefault(sale.getItemName(), 0.0) + sale.getSubtotal());
 
-            // Hourly
             try {
                 String hour = sale.getTimestamp().substring(11, 13);
                 salesByHour.put(hour, salesByHour.getOrDefault(hour, 0.0) + sale.getSubtotal());
             } catch (Exception e) { /* ignore */ }
         }
+
+        totalRevenueLabel.setText("Incasso Totale: " + CurrencyFormatter.format(totalRevenue));
 
         // Populate Pie Chart
         categoryChart.getData().clear();
@@ -159,48 +169,17 @@ public class SalesHistoryController {
     }
 
     @FXML
-    private void handleExportPDF() {
-        FileChooser fc = new FileChooser();
-        fc.setTitle("Salva Report PDF");
-        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("PDF Files", "*.pdf"));
-        fc.setInitialFileName("report_vendite.pdf");
-        File file = fc.showSaveDialog(salesTable.getScene().getWindow());
+    private void handlePrintReport() {
+        // Stampa Chiusura (Daily Report Logic but for filtered view?)
+        // Requirement says "Stampa Chiusura", usually implies Daily Report for the selected day.
+        // We'll use the DatePicker value or today.
+        LocalDate date = datePicker.getValue();
+        String dateStr = (date != null) ? date.toString() : DateUtils.todayFile();
 
-        if (file != null) {
-            try {
-                Document document = new Document();
-                PdfWriter.getInstance(document, new FileOutputStream(file));
-                document.open();
+        DataService.DailyStats stats = dataService.getStatsForDate(dateStr);
+        new PrintService(dataService.getSettings()).printDailyReport(stats);
 
-                document.add(new Paragraph("Report Vendite"));
-                document.add(new Paragraph("Data: " + LocalDate.now()));
-                document.add(new Paragraph(" ")); // Spacer
-
-                PdfPTable table = new PdfPTable(5); // Date, Receipt, Item, Qty, Total
-                table.addCell("Data");
-                table.addCell("Scontrino");
-                table.addCell("Articolo");
-                table.addCell("Qtà");
-                table.addCell("Totale");
-
-                for (Sale sale : filteredSales) {
-                    table.addCell(sale.getTimestamp());
-                    table.addCell(sale.getReceiptId());
-                    table.addCell(sale.getItemName());
-                    table.addCell(String.valueOf(sale.getQuantity()));
-                    table.addCell(CurrencyFormatter.format(sale.getSubtotal()));
-                }
-
-                document.add(table);
-                document.close();
-
-                showAlert("Successo", "PDF esportato correttamente.");
-
-            } catch (Exception e) {
-                e.printStackTrace();
-                showAlert("Errore", "Errore durante l'esportazione PDF: " + e.getMessage());
-            }
-        }
+        showAlert("Stampa", "Comando di stampa inviato (Report Chiusura).");
     }
 
     @FXML
