@@ -132,3 +132,10 @@
 .scroll-bar .thumb {
     -fx-background-color: #adb5bd;
 }
+
+/* Empty State */
+.empty-placeholder {
+    -fx-text-fill: #95a5a6;
+    -fx-font-size: 16px;
+    -fx-font-style: italic;
+}

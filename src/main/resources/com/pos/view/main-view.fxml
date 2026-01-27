@@ -9,6 +9,7 @@
 <?import javafx.scene.control.TableColumn?>
 <?import javafx.scene.control.TableView?>
 <?import javafx.scene.control.TextField?>
+<?import javafx.scene.control.Tooltip?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.ColumnConstraints?>
 <?import javafx.scene.layout.GridPane?>
@@ -120,10 +121,26 @@
                             <children>
                                 <HBox spacing="5.0">
                                     <children>
-                                        <Button mnemonicParsing="false" onAction="#handleQtyPlus" text="+" prefWidth="60" styleClass="button-info" style="-fx-font-size: 18px;"/>
-                                        <Button mnemonicParsing="false" onAction="#handleQtyMinus" text="-" prefWidth="60" styleClass="button-info" style="-fx-font-size: 18px;"/>
-                                        <Button mnemonicParsing="false" onAction="#handleRemoveItem" styleClass="button-danger" text="RIMUOVI" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
-                                        <Button mnemonicParsing="false" onAction="#handleClearCart" styleClass="button-warning" text="SVUOTA" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+                                        <Button mnemonicParsing="false" onAction="#handleQtyPlus" text="+" prefWidth="60" styleClass="button-info" style="-fx-font-size: 18px;">
+                                            <tooltip>
+                                                <Tooltip text="Aumenta quantità"/>
+                                            </tooltip>
+                                        </Button>
+                                        <Button mnemonicParsing="false" onAction="#handleQtyMinus" text="-" prefWidth="60" styleClass="button-info" style="-fx-font-size: 18px;">
+                                            <tooltip>
+                                                <Tooltip text="Diminuisci quantità"/>
+                                            </tooltip>
+                                        </Button>
+                                        <Button mnemonicParsing="false" onAction="#handleRemoveItem" styleClass="button-danger" text="RIMUOVI" HBox.hgrow="ALWAYS" maxWidth="Infinity">
+                                            <tooltip>
+                                                <Tooltip text="Rimuovi articolo selezionato"/>
+                                            </tooltip>
+                                        </Button>
+                                        <Button mnemonicParsing="false" onAction="#handleClearCart" styleClass="button-warning" text="SVUOTA" HBox.hgrow="ALWAYS" maxWidth="Infinity">
+                                            <tooltip>
+                                                <Tooltip text="Svuota intero carrello"/>
+                                            </tooltip>
+                                        </Button>
                                     </children>
                                 </HBox>
                                 <GridPane hgap="10.0" vgap="10.0">

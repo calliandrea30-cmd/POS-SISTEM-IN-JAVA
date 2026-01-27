@@ -126,6 +126,9 @@ public class MainController implements Initializable {
         );
 
         cartTable.setItems(cartItems);
+        Label placeholder = new Label("Il carrello è vuoto 🛒");
+        placeholder.getStyleClass().add("empty-placeholder");
+        cartTable.setPlaceholder(placeholder);
         cartItems.addListener((javafx.collections.ListChangeListener<CartItem>) c -> updateTotals());
     }
 
@@ -209,6 +212,15 @@ public class MainController implements Initializable {
         customBtn.setMaxWidth(Double.MAX_VALUE);
         customBtn.setOnAction(e -> handleAddCustomItem());
         productsContainer.getChildren().add(customBtn);
+
+        if (filteredProducts.isEmpty()) {
+            Label noResults = new Label("Nessun prodotto trovato 🔍");
+            noResults.getStyleClass().add("empty-placeholder");
+            noResults.setMaxWidth(Double.MAX_VALUE);
+            noResults.setAlignment(Pos.CENTER);
+            noResults.setPadding(new Insets(20));
+            productsContainer.getChildren().add(noResults);
+        }
 
         Map<String, List<Product>> byCategory = filteredProducts.stream()
                 .collect(Collectors.groupingBy(Product::getCategory, TreeMap::new, Collectors.toList()));
