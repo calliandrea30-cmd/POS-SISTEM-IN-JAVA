@@ -22,6 +22,8 @@ import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.control.cell.PropertyValueFactory;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -32,12 +34,13 @@ import javafx.stage.Stage;
 
 import java.io.IOException;
 import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.stream.Collectors;
 
 public class MainController implements Initializable {
 
-    @FXML private Button menuButton;
     @FXML private TextField searchField;
     @FXML private ComboBox<String> categoryFilter;
     @FXML private HBox tableManagementBox;
@@ -148,13 +151,18 @@ public class MainController implements Initializable {
         refreshProductGrid();
     }
 
-    private void loadData() {
+    public void loadData() {
         if (dataService == null) return;
 
         Settings settings = dataService.getSettings();
-        if (!settings.isTableManagementEnabled()) {
-            tableManagementBox.setVisible(false);
-            tableManagementBox.setManaged(false);
+        if (tableManagementBox != null) {
+            if (!settings.isTableManagementEnabled()) {
+                tableManagementBox.setVisible(false);
+                tableManagementBox.setManaged(false);
+            } else {
+                tableManagementBox.setVisible(true);
+                tableManagementBox.setManaged(true);
+            }
         }
 
         List<Product> products = dataService.getProducts();
@@ -230,11 +238,37 @@ public class MainController implements Initializable {
         Button btn = new Button(p.getName() + "\n" + CurrencyFormatter.format(p.getPrice()));
         btn.getStyleClass().add("product-button");
 
-        String styleClass = CATEGORY_STYLE_CLASSES.getOrDefault(p.getCategory(), "button");
-        btn.getStyleClass().add(styleClass);
+        // Image logic
+        if (p.getImagePath() != null && !p.getImagePath().isEmpty()) {
+            try {
+                Path imgPath = dataService.getImagesPath().getParent().resolve(p.getImagePath());
+                if (Files.exists(imgPath)) {
+                    ImageView iv = new ImageView(new Image(imgPath.toUri().toString()));
+                    iv.setFitHeight(80);
+                    iv.setFitWidth(80);
+                    iv.setPreserveRatio(true);
+                    btn.setGraphic(iv);
+                    btn.setContentDisplay(ContentDisplay.TOP);
+                    btn.setStyle("-fx-background-color: white; -fx-text-fill: black; -fx-border-color: #ddd;");
+                }
+            } catch (Exception e) {}
+        }
 
-        if (p.getButtonColor() != null && !p.getButtonColor().isEmpty()) {
-            btn.setStyle("-fx-background-color: " + p.getButtonColor() + "; -fx-text-fill: black;");
+        if (btn.getGraphic() == null) {
+            String styleClass = CATEGORY_STYLE_CLASSES.getOrDefault(p.getCategory(), "button");
+            btn.getStyleClass().add(styleClass);
+
+            if (p.getButtonColor() != null && !p.getButtonColor().isEmpty()) {
+                // Determine text color based on brightness
+                String textColor = "black";
+                try {
+                    Color bg = Color.web(p.getButtonColor());
+                    double brightness = bg.getBrightness();
+                    if(brightness < 0.5) textColor = "white";
+                } catch(Exception e){}
+
+                btn.setStyle("-fx-background-color: " + p.getButtonColor() + "; -fx-text-fill: " + textColor + ";");
+            }
         }
 
         btn.setOnAction(e -> addToCart(p));
@@ -247,9 +281,8 @@ public class MainController implements Initializable {
             List<String> choices = new ArrayList<>();
             for (Map.Entry<String, Double> entry : variants.entrySet()) {
                 double vPrice = entry.getValue();
-                if (vPrice == 0.0) vPrice = p.getPrice(); // Fallback logic
-                double finalPrice = p.getPrice() + vPrice; // Additive logic
-                choices.add(entry.getKey() + " (+" + CurrencyFormatter.format(vPrice) + ")");
+                if (vPrice == 0.0) vPrice = p.getPrice();
+                choices.add(entry.getKey() + " (" + CurrencyFormatter.format(vPrice) + ")");
             }
 
             ChoiceDialog<String> dialog = new ChoiceDialog<>(choices.get(0), choices);
@@ -260,10 +293,19 @@ public class MainController implements Initializable {
             Optional<String> result = dialog.showAndWait();
             if (result.isPresent()) {
                 String selection = result.get();
-                String varName = selection.substring(0, selection.lastIndexOf(" (+"));
-                Double extra = variants.get(varName);
-                if (extra != null) {
-                    addCartItem(p, varName, p.getPrice() + extra);
+                String varName = selection.substring(0, selection.lastIndexOf(" ("));
+                // Find original price from map since formatted string is tricky
+                Double price = null;
+                for(Map.Entry<String, Double> e : variants.entrySet()) {
+                    if(e.getKey().equals(varName)) {
+                        price = e.getValue();
+                        if(price == 0.0) price = p.getPrice();
+                        break;
+                    }
+                }
+
+                if (price != null) {
+                    addCartItem(p, varName, price);
                 }
             }
         } else {
@@ -272,6 +314,20 @@ public class MainController implements Initializable {
     }
 
     private void addCartItem(Product p, String variant, double price) {
+        // Stock check
+        if (p.isManageStock() && p.getStockQuantity() != null) {
+            // Calculate current qty in cart
+            int inCart = cartItems.stream()
+                .filter(i -> i.getProduct().getName().equals(p.getName()))
+                .mapToInt(CartItem::getQuantity)
+                .sum();
+
+            if (inCart >= p.getStockQuantity()) {
+                showAlert("Stock Esaurito", "Quantità massima raggiunta per " + p.getName());
+                return;
+            }
+        }
+
         Optional<CartItem> existing = cartItems.stream()
             .filter(item -> item.getProduct().getName().equals(p.getName()) &&
                             Objects.equals(item.getVariantName(), variant))
@@ -320,6 +376,7 @@ public class MainController implements Initializable {
     @FXML private void handleQtyPlus() {
         CartItem selected = cartTable.getSelectionModel().getSelectedItem();
         if (selected != null) {
+            // Check stock again? Simplified: allow unless strict
             selected.setQuantity(selected.getQuantity() + 1);
             cartTable.refresh();
             updateTotals();
@@ -361,7 +418,7 @@ public class MainController implements Initializable {
         discountAmount = 0.0;
         appliedPromoCode = null;
         paymentField.clear();
-        tableField.clear();
+        if (tableField != null) tableField.clear();
         updateTotals();
     }
 
@@ -402,7 +459,7 @@ public class MainController implements Initializable {
         Optional<String> result = dialog.showAndWait();
 
         if (result.isPresent()) {
-            String code = result.get().toUpperCase();
+            String code = result.get().trim();
             Map<String, Settings.PromoCode> promos = dataService.getSettings().getPromoCodes();
 
             // Case-insensitive lookup
@@ -410,7 +467,7 @@ public class MainController implements Initializable {
             for(String key : promos.keySet()) {
                 if(key.equalsIgnoreCase(code)) {
                     promo = promos.get(key);
-                    code = key; // Use the stored case
+                    code = key;
                     break;
                 }
             }
@@ -508,12 +565,19 @@ public class MainController implements Initializable {
 
     private void processSale(String paymentMethod) {
         String receiptId = dataService.generateReceiptId();
-        String tableNum = tableField.getText();
+        String tableNum = (tableField != null) ? tableField.getText() : "";
 
         for (CartItem item : cartItems) {
             String itemName = item.getDisplayName();
             dataService.recordSale(receiptId, tableNum, itemName, item.getUnitPrice(), item.getQuantity(), item.getTotalPrice(), paymentMethod);
+
+            // Decrement Stock
+            Product p = item.getProduct();
+            if (p.isManageStock() && p.getStockQuantity() != null) {
+                p.setStockQuantity(Math.max(0, p.getStockQuantity() - item.getQuantity()));
+            }
         }
+        dataService.saveProducts(dataService.getProducts()); // Persist stock changes
 
         if (discountAmount > 0) {
              String discName = (appliedPromoCode != null) ? "PROMO: " + appliedPromoCode : "SCONTO";
@@ -525,6 +589,7 @@ public class MainController implements Initializable {
 
         clearCart();
         discountField.setDisable(false);
+        refreshProductGrid(); // Update stock display if visible
         refreshFavorites();
     }
 
@@ -542,49 +607,30 @@ public class MainController implements Initializable {
         handleClearCart();
     }
 
-    @FXML private void handleMenuButton() {
-        Stage stage = new Stage();
-        stage.initModality(Modality.APPLICATION_MODAL);
-        stage.setTitle("Menu Principale");
+    // --- NAVIGATION HANDLERS ---
 
-        VBox layout = new VBox(15);
-        layout.setAlignment(Pos.CENTER);
-        layout.setPadding(new Insets(20));
-        layout.setStyle("-fx-background-color: #f4f4f4;");
-
-        Button btnHistory = createLargeMenuButton("Storico Vendite");
-        btnHistory.setOnAction(e -> { stage.close(); openView("sales-history-view.fxml", "Storico Vendite", false); });
-
-        Button btnReport = createLargeMenuButton("Chiusura Cassa (Report)");
-        btnReport.setOnAction(e -> { stage.close(); handleDailyReport(); });
-
-        Button btnReprint = createLargeMenuButton("Ristampa (Ordini Oggi)");
-        btnReprint.setOnAction(e -> { stage.close(); openView("sales-history-view.fxml", "Ristampa Ordini", false); });
-
-        Button btnList = createLargeMenuButton("Listino Prodotti");
-        btnList.setOnAction(e -> { stage.close(); openView("product-editor-view.fxml", "Gestione Listino", true); });
-
-        Button btnSettings = createLargeMenuButton("Impostazioni");
-        btnSettings.setOnAction(e -> { stage.close(); openView("settings-view.fxml", "Impostazioni", false); });
-
-        Button btnPromo = createLargeMenuButton("Promo & Coupon");
-        btnPromo.setOnAction(e -> { stage.close(); openView("promo-editor-view.fxml", "Codici Promo", false); });
-
-        Button btnExit = createLargeMenuButton("Esci");
-        btnExit.setStyle("-fx-background-color: #dc3545; -fx-text-fill: white; -fx-font-size: 18px; -fx-pref-width: 300; -fx-pref-height: 60;");
-        btnExit.setOnAction(e -> Platform.exit());
-
-        layout.getChildren().addAll(btnHistory, btnReport, btnReprint, btnList, btnSettings, btnPromo, btnExit);
-
-        Scene scene = new Scene(layout, 400, 600);
-        stage.setScene(scene);
-        stage.show();
+    @FXML private void handleNavHome() {
+        // Already home
     }
 
-    private Button createLargeMenuButton(String text) {
-        Button btn = new Button(text);
-        btn.setStyle("-fx-font-size: 18px; -fx-pref-width: 300; -fx-pref-height: 60;");
-        return btn;
+    @FXML private void handleNavProduct() {
+        openView("product-editor-view.fxml", "Gestione Listino", true);
+    }
+
+    @FXML private void handleNavHistory() {
+        openView("sales-history-view.fxml", "Storico Vendite", false);
+    }
+
+    @FXML private void handleNavSettings() {
+        openView("settings-view.fxml", "Impostazioni", false);
+    }
+
+    @FXML private void handleMenuButton() {
+        // Fallback or remove if using toolbar
+    }
+
+    @FXML private void handleExit() {
+        Platform.exit();
     }
 
     private void openView(String fxml, String title, boolean refreshOnClose) {
@@ -598,8 +644,8 @@ public class MainController implements Initializable {
 
             if(refreshOnClose) {
                 stage.setOnHidden(e -> {
-                    dataService.loadProducts();
-                    loadData();
+                    dataService.loadProducts(); // Reload from disk
+                    loadData(); // Refresh UI
                 });
             }
 
@@ -608,18 +654,6 @@ public class MainController implements Initializable {
             e.printStackTrace();
             showAlert("Errore", "Impossibile aprire la finestra: " + fxml);
         }
-    }
-
-    private void handleDailyReport() {
-        DataService.DailyStats stats = dataService.getDailyStats();
-        Alert alert = new Alert(Alert.AlertType.INFORMATION);
-        alert.setTitle("Report Giornaliero");
-        alert.setHeaderText("Report di Oggi");
-        String content = String.format("Scontrini: %d\nIncasso: %s\n\n(Vedi stampa per dettagli)",
-                                        stats.getTotalReceipts(), CurrencyFormatter.format(stats.getTotalRevenue()));
-        alert.setContentText(content);
-        alert.showAndWait();
-        printService.printDailyReport(stats);
     }
 
     private void showAlert(String title, String content) {

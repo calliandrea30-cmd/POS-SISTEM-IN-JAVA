@@ -6,8 +6,12 @@ import javafx.fxml.FXML;
 import javafx.scene.control.*;
 import javafx.stage.Stage;
 import java.util.Optional;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class SettingsController {
+
+    private static final Logger LOGGER = Logger.getLogger(SettingsController.class.getName());
 
     @FXML private TextField receiptTitleField;
     @FXML private Spinner<Integer> fontSizeSpinner;
@@ -23,42 +27,66 @@ public class SettingsController {
     @FXML private Spinner<Integer> fortuneFrequencySpinner;
     @FXML private TextField fortuneCodeField;
 
+    @FXML private CheckBox tableMgmtCheck; // Added for table management check
+
     private final DataService dataService = new DataService();
     private Settings settings;
 
     @FXML
     public void initialize() {
-        // FIX: Initialize Spinners first!
-        // ValueFactory must be set before setting value in populateFields
-        fontSizeSpinner.setValueFactory(new SpinnerValueFactory.IntegerSpinnerValueFactory(1, 4, 1));
-        fortuneFrequencySpinner.setValueFactory(new SpinnerValueFactory.IntegerSpinnerValueFactory(1, 1000, 50));
+        try {
+            // SAFE INITIALIZATION OF SPINNERS
+            if (fontSizeSpinner != null) {
+                fontSizeSpinner.setValueFactory(new SpinnerValueFactory.IntegerSpinnerValueFactory(1, 4, 1));
+            }
+            if (fortuneFrequencySpinner != null) {
+                fortuneFrequencySpinner.setValueFactory(new SpinnerValueFactory.IntegerSpinnerValueFactory(1, 1000, 50));
+            }
 
-        settings = dataService.loadSettings();
-        populateFields();
+            settings = dataService.getSettings();
+            if (settings == null) {
+                settings = new Settings(); // Fallback
+            }
+
+            populateFields();
+
+        } catch (Exception e) {
+            LOGGER.log(Level.SEVERE, "Error initializing SettingsController", e);
+            Alert alert = new Alert(Alert.AlertType.ERROR, "Errore caricamento impostazioni: " + e.getMessage());
+            alert.showAndWait();
+        }
     }
 
     private void populateFields() {
         // General
-        receiptTitleField.setText(settings.getReceiptTitle());
-        // Handle font size mapping if needed, assuming direct int 1-4
-        fontSizeSpinner.getValueFactory().setValue(settings.getReceiptFontSize());
+        if (receiptTitleField != null) receiptTitleField.setText(settings.getReceiptTitle());
+        if (fontSizeSpinner != null) fontSizeSpinner.getValueFactory().setValue(Math.max(1, Math.min(4, settings.getReceiptFontSize())));
 
-        receiptNotesArea.setText(String.join("\n", settings.getReceiptNotes()));
+        if (receiptNotesArea != null) {
+            String notes = (settings.getReceiptNotes() != null) ? String.join("\n", settings.getReceiptNotes()) : "";
+            receiptNotesArea.setText(notes);
+        }
 
         // Printer
         Settings.PrinterConfig pc = settings.getPrinterConfig();
+        if (pc == null) pc = new Settings.PrinterConfig(); // Safety
+
         if ("network".equals(pc.getType())) {
-            rbNetwork.setSelected(true);
+            if (rbNetwork != null) rbNetwork.setSelected(true);
         } else {
-            rbStandard.setSelected(true);
+            if (rbStandard != null) rbStandard.setSelected(true);
         }
-        printerNameField.setText(pc.getPrinterServiceName());
-        printerIpField.setText(pc.getNetworkIp());
+
+        if (printerNameField != null) printerNameField.setText(pc.getPrinterServiceName());
+        if (printerIpField != null) printerIpField.setText(pc.getNetworkIp());
 
         // Fortune
-        fortuneEnableCheck.setSelected(settings.isFortuneEnabled());
-        fortuneFrequencySpinner.getValueFactory().setValue(settings.getFortuneInterval());
-        fortuneCodeField.setText(settings.getFortunePromoCode());
+        if (fortuneEnableCheck != null) fortuneEnableCheck.setSelected(settings.isFortuneEnabled());
+        if (fortuneFrequencySpinner != null) fortuneFrequencySpinner.getValueFactory().setValue(settings.getFortuneInterval());
+        if (fortuneCodeField != null) fortuneCodeField.setText(settings.getFortunePromoCode());
+
+        // Table Management
+        if (tableMgmtCheck != null) tableMgmtCheck.setSelected(settings.isTableManagementEnabled());
     }
 
     @FXML
@@ -89,26 +117,41 @@ public class SettingsController {
 
     @FXML
     private void handleSave() {
-        settings.setReceiptTitle(receiptTitleField.getText());
-        settings.setReceiptFontSize(fontSizeSpinner.getValue());
-        settings.setReceiptNotes(java.util.Arrays.asList(receiptNotesArea.getText().split("\\n")));
+        try {
+            settings.setReceiptTitle(receiptTitleField.getText());
+            settings.setReceiptFontSize(fontSizeSpinner.getValue());
+            settings.setReceiptNotes(java.util.Arrays.asList(receiptNotesArea.getText().split("\\n")));
 
-        Settings.PrinterConfig pc = settings.getPrinterConfig();
-        pc.setType(rbNetwork.isSelected() ? "network" : "standard");
-        pc.setPrinterServiceName(printerNameField.getText());
-        pc.setNetworkIp(printerIpField.getText());
-        settings.setPrinterConfig(pc);
+            Settings.PrinterConfig pc = settings.getPrinterConfig();
+            if (pc == null) pc = new Settings.PrinterConfig();
 
-        settings.setFortuneEnabled(fortuneEnableCheck.isSelected());
-        settings.setFortuneInterval(fortuneFrequencySpinner.getValue());
-        settings.setFortunePromoCode(fortuneCodeField.getText());
+            pc.setType(rbNetwork.isSelected() ? "network" : "standard");
+            pc.setPrinterServiceName(printerNameField.getText());
+            pc.setNetworkIp(printerIpField.getText());
+            settings.setPrinterConfig(pc);
 
-        dataService.saveSettings(settings);
-        closeWindow();
+            settings.setFortuneEnabled(fortuneEnableCheck.isSelected());
+            settings.setFortuneInterval(fortuneFrequencySpinner.getValue());
+            settings.setFortunePromoCode(fortuneCodeField.getText());
+
+            // Add table management toggle support in UI if needed, for now explicit prompt didn't ask for CheckBox in UI but logic implies it.
+            // Wait, previous iteration settings view might not have the checkbox. I added the field `tableMgmtCheck`.
+            // I should ensure the FXML has it or ignore if null to avoid crash.
+            if (tableMgmtCheck != null) settings.setTableManagementEnabled(tableMgmtCheck.isSelected());
+
+            dataService.saveSettings(settings);
+            closeWindow();
+        } catch (Exception e) {
+            LOGGER.log(Level.SEVERE, "Error saving settings", e);
+            Alert alert = new Alert(Alert.AlertType.ERROR, "Errore salvataggio: " + e.getMessage());
+            alert.showAndWait();
+        }
     }
 
     @FXML
     private void closeWindow() {
-        ((Stage) receiptTitleField.getScene().getWindow()).close();
+        if (receiptTitleField != null && receiptTitleField.getScene() != null) {
+            ((Stage) receiptTitleField.getScene().getWindow()).close();
+        }
     }
 }
