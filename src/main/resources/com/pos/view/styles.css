@@ -1,0 +1,134 @@
+.root {
+    -fx-font-family: 'Segoe UI', sans-serif;
+    -fx-base: #f4f4f4;
+}
+
+.button {
+    -fx-background-color: #e0e0e0;
+    -fx-text-fill: #333333;
+    -fx-background-radius: 4;
+    -fx-padding: 8 16;
+    -fx-font-size: 14px;
+    -fx-cursor: hand;
+}
+
+.button:hover {
+    -fx-background-color: #d0d0d0;
+}
+
+.button:pressed {
+    -fx-background-color: #c0c0c0;
+}
+
+/* Category Colors */
+.button-kitchen {
+    -fx-background-color: #FF6B6B;
+    -fx-text-fill: white;
+}
+.button-kitchen:hover { -fx-background-color: #fa5a5a; }
+
+.button-bar {
+    -fx-background-color: #4ECDC4;
+    -fx-text-fill: white;
+}
+.button-bar:hover { -fx-background-color: #3dbdb4; }
+
+.button-drinks {
+    -fx-background-color: #45B7D1;
+    -fx-text-fill: white;
+}
+.button-drinks:hover { -fx-background-color: #34a6c0; }
+
+.button-dessert {
+    -fx-background-color: #F7DC6F;
+    -fx-text-fill: black;
+}
+
+.button-starters {
+    -fx-background-color: #BB8FCE;
+    -fx-text-fill: white;
+}
+
+.button-first-course {
+    -fx-background-color: #F1948A;
+    -fx-text-fill: white;
+}
+
+.button-second-course {
+    -fx-background-color: #82E0AA;
+    -fx-text-fill: black;
+}
+
+.button-sides {
+    -fx-background-color: #F8C471;
+    -fx-text-fill: black;
+}
+
+.button-vari {
+    -fx-background-color: #AED6F1;
+    -fx-text-fill: black;
+}
+
+.button-success {
+    -fx-background-color: #28a745;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+    -fx-font-size: 16px;
+}
+.button-success:hover { -fx-background-color: #218838; }
+
+.button-danger {
+    -fx-background-color: #dc3545;
+    -fx-text-fill: white;
+}
+.button-danger:hover { -fx-background-color: #c82333; }
+
+.button-warning {
+    -fx-background-color: #ffc107;
+    -fx-text-fill: black;
+}
+.button-warning:hover { -fx-background-color: #e0a800; }
+
+.button-info {
+    -fx-background-color: #17a2b8;
+    -fx-text-fill: white;
+}
+.button-info:hover { -fx-background-color: #138496; }
+
+/* Product Grid Buttons */
+.product-button {
+    -fx-font-size: 14px;
+    -fx-wrap-text: true;
+    -fx-alignment: center;
+    -fx-min-width: 100;
+    -fx-min-height: 80;
+    -fx-effect: dropshadow(three-pass-box, rgba(0,0,0,0.1), 5, 0, 0, 1);
+}
+
+.section-header {
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+    -fx-padding: 10 0 10 0;
+}
+
+.total-label {
+    -fx-font-size: 24px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #28a745;
+}
+
+.table-view {
+    -fx-base: #ffffff;
+    -fx-font-size: 14px;
+}
+
+.table-view .column-header {
+    -fx-background-color: #e9ecef;
+}
+
+.scroll-bar:vertical {
+    -fx-pref-width: 20;
+}
+.scroll-bar .thumb {
+    -fx-background-color: #adb5bd;
+}
