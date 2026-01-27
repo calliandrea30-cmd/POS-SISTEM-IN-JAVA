@@ -22,9 +22,7 @@
     <top>
         <HBox alignment="CENTER_LEFT" spacing="10.0" style="-fx-background-color: #333; -fx-padding: 10;">
             <Button text="🛍️ VENDITA" styleClass="nav-button" onAction="#handleNavHome" />
-            <Button text="📝 LISTINO" styleClass="nav-button" onAction="#handleNavProduct" />
-            <Button text="📊 STORICO" styleClass="nav-button" onAction="#handleNavHistory" />
-            <Button text="⚙️ IMPOSTAZIONI" styleClass="nav-button" onAction="#handleNavSettings" />
+            <Button text="🛠️ STRUMENTI" styleClass="nav-button" onAction="#handleOpenDashboard" />
 
             <Region HBox.hgrow="ALWAYS" />
 

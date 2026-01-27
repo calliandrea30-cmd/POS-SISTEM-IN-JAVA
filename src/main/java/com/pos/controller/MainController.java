@@ -609,17 +609,31 @@ public class MainController implements Initializable {
         // Already home
     }
 
-    @FXML private void handleNavProduct() {
-        openView("product-editor-view.fxml", "Gestione Listino", true);
-    }
+    @FXML private void handleOpenDashboard() {
+        try {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/com/pos/view/dashboard-view.fxml"));
+            Parent root = loader.load();
 
-    @FXML private void handleNavHistory() {
-        openView("sales-history-view.fxml", "Storico Vendite", false);
-    }
+            DashboardController controller = loader.getController();
+            controller.setServices(dataService, printService);
 
-    @FXML private void handleNavSettings() {
-        // MODIFICATO: Passa true per aggiornare la home alla chiusura
-        openView("settings-view.fxml", "Impostazioni", true);
+            Stage stage = new Stage();
+            stage.setTitle("Menu Strumenti");
+            stage.setScene(new Scene(root));
+            stage.initModality(Modality.APPLICATION_MODAL);
+
+            stage.setOnHidden(e -> {
+                 this.dataService = new DataService();
+                 dataService.loadProducts();
+                 this.printService = new PrintService(dataService.getSettings());
+                 loadData();
+            });
+
+            stage.show();
+        } catch (IOException e) {
+            e.printStackTrace();
+            showAlert("Errore", "Impossibile aprire il Menu Strumenti.");
+        }
     }
 
     @FXML private void handleMenuButton() {
@@ -628,31 +642,6 @@ public class MainController implements Initializable {
 
     @FXML private void handleExit() {
         Platform.exit();
-    }
-
-    private void openView(String fxml, String title, boolean refreshOnClose) {
-        try {
-            FXMLLoader loader = new FXMLLoader(getClass().getResource("/com/pos/view/" + fxml));
-            Parent root = loader.load();
-            Stage stage = new Stage();
-            stage.setTitle(title);
-            stage.setScene(new Scene(root));
-            stage.initModality(Modality.APPLICATION_MODAL);
-
-            if(refreshOnClose) {
-                stage.setOnHidden(e -> {
-                    // MODIFICATO: Ricarica i dati (Settings e Prodotti) per aggiornare la UI
-                    this.dataService = new DataService();
-                    dataService.loadProducts();
-                    loadData(); // Aggiorna la visibilità del box tavoli
-                });
-            }
-
-            stage.show();
-        } catch (IOException e) {
-            e.printStackTrace();
-            showAlert("Errore", "Impossibile aprire la finestra: " + fxml);
-        }
     }
 
     private void showAlert(String title, String content) {

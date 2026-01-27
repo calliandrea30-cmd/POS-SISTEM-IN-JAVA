@@ -20,12 +20,18 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 
 public class DataService {
 
     private static final Logger LOGGER = Logger.getLogger(DataService.class.getName());
     private static final String DATA_DIR = "data";
     private static final String SALES_DIR = "sales";
+    private static final String BACKUPS_DIR = "backups";
     private static final String PRODUCTS_FILE = "products.csv";
     private static final String SETTINGS_FILE = "settings.json";
     private static final String IMAGES_DIR = "images";
@@ -33,6 +39,7 @@ public class DataService {
     private final ObjectMapper objectMapper;
     private final Path dataPath;
     private final Path salesPath;
+    private final Path backupsPath;
     private final Path imagesPath;
     private Settings currentSettings;
 
@@ -42,18 +49,80 @@ public class DataService {
 
         this.dataPath = Paths.get(System.getProperty("user.dir"), DATA_DIR);
         this.salesPath = dataPath.resolve(SALES_DIR);
+        this.backupsPath = dataPath.resolve(BACKUPS_DIR);
         this.imagesPath = dataPath.resolve(IMAGES_DIR);
 
         ensureDirectories();
+        performBackup();
     }
 
     private void ensureDirectories() {
         try {
             if (!Files.exists(dataPath)) Files.createDirectories(dataPath);
             if (!Files.exists(salesPath)) Files.createDirectories(salesPath);
+            if (!Files.exists(backupsPath)) Files.createDirectories(backupsPath);
             if (!Files.exists(imagesPath)) Files.createDirectories(imagesPath);
         } catch (IOException e) {
             LOGGER.log(Level.SEVERE, "Could not create data directories", e);
+        }
+    }
+
+    public void performBackup() {
+        String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss"));
+        String zipFileName = "backup_" + timestamp + ".zip";
+        Path zipFile = backupsPath.resolve(zipFileName);
+
+        try (FileOutputStream fos = new FileOutputStream(zipFile.toFile());
+             ZipOutputStream zos = new ZipOutputStream(fos);
+             Stream<Path> walk = Files.walk(dataPath)) {
+
+            walk.filter(path -> !Files.isDirectory(path))
+                .forEach(path -> {
+                    // Exclude backups directory to avoid recursion
+                    if (path.toString().contains(File.separator + BACKUPS_DIR + File.separator) ||
+                        path.getParent().equals(backupsPath)) {
+                        return;
+                    }
+
+                    ZipEntry zipEntry = new ZipEntry(dataPath.relativize(path).toString());
+                    try {
+                        zos.putNextEntry(zipEntry);
+                        Files.copy(path, zos);
+                        zos.closeEntry();
+                    } catch (IOException e) {
+                        LOGGER.log(Level.WARNING, "Error zipping file: " + path, e);
+                    }
+                });
+
+            LOGGER.info("Backup created successfully: " + zipFile);
+            rotateBackups();
+
+        } catch (IOException e) {
+            LOGGER.log(Level.SEVERE, "Error creating backup", e);
+        }
+    }
+
+    private void rotateBackups() {
+        try (Stream<Path> files = Files.list(backupsPath)) {
+            LocalDateTime threshold = LocalDateTime.now().minus(10, ChronoUnit.DAYS);
+
+            files.filter(p -> p.toString().endsWith(".zip"))
+                 .forEach(p -> {
+                     try {
+                         LocalDateTime fileTime = LocalDateTime.ofInstant(
+                                 Files.getLastModifiedTime(p).toInstant(),
+                                 java.time.ZoneId.systemDefault());
+
+                         if (fileTime.isBefore(threshold)) {
+                             Files.delete(p);
+                             LOGGER.info("Deleted old backup: " + p);
+                         }
+                     } catch (IOException e) {
+                         LOGGER.warning("Error processing backup file for rotation: " + p);
+                     }
+                 });
+        } catch (IOException e) {
+            LOGGER.log(Level.SEVERE, "Error rotating backups", e);
         }
     }
 
