@@ -280,35 +280,49 @@ public class DataService {
         LOGGER.info("Business Day reset to: " + newDate);
     }
 
-    public synchronized String generateReceiptId() {
-        // Logic: YYYYMMDD-NNN
-        // We need to scan today's file to find the max NNN
-        String dateStr = (currentSettings != null) ? currentSettings.getCurrentBusinessDate() : DateUtils.todayFile();
-        String prefix = dateStr.replace("-", "");
+    private static String cachedDate;
+    private static int cachedMaxId = -1;
+    private static final Object LOCK = new Object();
 
-        int maxId = 0;
-        DailyStats stats = getDailyStats(); // Re-reading file, slightly inefficient but safe
-        // However, stats doesn't give us IDs. We need to look at raw file or keep state.
-        // Let's read the file to find the last ID matching prefix.
+    public String generateReceiptId() {
+        synchronized (LOCK) {
+            // Logic: YYYYMMDD-NNN
+            String dateStr = (currentSettings != null) ? currentSettings.getCurrentBusinessDate() : DateUtils.todayFile();
+            String prefix = dateStr.replace("-", "");
 
-        String filename = dateStr + "-sales.csv";
-        Path path = salesPath.resolve(filename);
-        if (Files.exists(path)) {
-            try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
-                List<Sale> sales = new CsvToBeanBuilder<Sale>(reader).withType(Sale.class).build().parse();
-                for (Sale s : sales) {
-                    String rid = s.getReceiptId();
-                    if (rid != null && rid.startsWith(prefix + "-")) {
-                        try {
-                            int num = Integer.parseInt(rid.substring(rid.lastIndexOf('-') + 1));
-                            if (num > maxId) maxId = num;
-                        } catch (NumberFormatException ignored) {}
+            // 1. Invalidate cache if date changed
+            if (!Objects.equals(dateStr, cachedDate)) {
+                cachedMaxId = -1;
+                cachedDate = dateStr;
+            }
+
+            String filename = dateStr + "-sales.csv";
+            Path path = salesPath.resolve(filename);
+
+            // 2. Invalidate cache if file is missing (e.g. deleted manually or by tests)
+            if (!Files.exists(path)) {
+                cachedMaxId = 0;
+            } else if (cachedMaxId == -1) {
+                // 3. Populate cache if needed (only if file exists and cache invalid)
+                int maxId = 0;
+                try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+                    List<Sale> sales = new CsvToBeanBuilder<Sale>(reader).withType(Sale.class).build().parse();
+                    for (Sale s : sales) {
+                        String rid = s.getReceiptId();
+                        if (rid != null && rid.startsWith(prefix + "-")) {
+                            try {
+                                int num = Integer.parseInt(rid.substring(rid.lastIndexOf('-') + 1));
+                                if (num > maxId) maxId = num;
+                            } catch (NumberFormatException ignored) {}
+                        }
                     }
-                }
-            } catch (Exception ignored) {}
-        }
+                } catch (Exception ignored) {}
+                cachedMaxId = maxId;
+            }
 
-        return String.format("%s-%03d", prefix, maxId + 1);
+            cachedMaxId++;
+            return String.format("%s-%03d", prefix, cachedMaxId);
+        }
     }
 
     public List<String> getTopSellers(int limit) {
