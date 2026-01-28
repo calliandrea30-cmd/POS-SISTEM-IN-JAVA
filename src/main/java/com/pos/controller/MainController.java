@@ -635,13 +635,22 @@ public class MainController implements Initializable {
         DataService.DailyStats stats = dataService.getDailyStats();
 
         Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
-            "Vuoi stampare la Chiusura Cassa e resettare la sessione?\n" +
-            "Totale Odierno: " + CurrencyFormatter.format(stats.getTotalRevenue()),
+            "Vuoi chiudere la cassa giornaliera?\n\n" +
+            "Totale Odierno: " + CurrencyFormatter.format(stats.getTotalRevenue()) + "\n\n" +
+            "Questa operazione archivierà la sessione corrente e ne avvierà una nuova.",
             ButtonType.YES, ButtonType.NO);
+        confirm.setTitle("Conferma Chiusura Cassa");
+        confirm.setHeaderText("Attenzione!");
 
         if (confirm.showAndWait().orElse(ButtonType.NO) == ButtonType.YES) {
             printService.printDailyReport(stats);
-            showAlert("Chiusura Effettuata", "Il report di chiusura è stato inviato alla stampante.");
+            dataService.startNewSession();
+
+            // Reload UI
+            loadData();
+            handleClearCart();
+
+            showAlert("Chiusura Effettuata", "Sessione archiviata e report inviato alla stampante.");
         }
     }
 

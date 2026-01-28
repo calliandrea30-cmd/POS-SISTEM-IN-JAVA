@@ -47,6 +47,10 @@ public class Product {
     public Product() {
     }
 
+    public Product(String name, double price, String category) {
+        this(name, price, category, "", "", "", "", "{}");
+    }
+
     public Product(String name, double price, String category, String ticketText, String buttonColor, String advancedPrint, String imagePath, String variants) {
         this.name = name;
         this.price = price;

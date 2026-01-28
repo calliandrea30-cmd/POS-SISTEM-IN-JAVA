@@ -6,12 +6,15 @@ import com.pos.service.PrintService;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
+import javafx.scene.chart.*;
 import javafx.scene.control.*;
 import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.stage.Stage;
 
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 public class SalesHistoryController {
@@ -24,26 +27,23 @@ public class SalesHistoryController {
     @FXML private TableColumn<Sale, String> colReceipt;
     @FXML private TableColumn<Sale, Integer> colQty;
 
-    // Filtri
     @FXML private DatePicker startDatePicker;
     @FXML private DatePicker endDatePicker;
     @FXML private ComboBox<String> paymentMethodCombo;
     @FXML private TextField searchField;
+    @FXML private Label totalRevenueLabel;
 
-    @FXML private Label totalRevenueLabel; // Per mostrare il totale filtrato
+    @FXML private PieChart categoryChart;
+    @FXML private BarChart<String, Number> hourlyChart;
 
     private final DataService dataService = new DataService();
     private ObservableList<Sale> masterData = FXCollections.observableArrayList();
 
     @FXML
     public void initialize() {
-        // Carica dati (potresti voler caricare più file o quello corrente)
-        masterData.addAll(dataService.getAllSales()); // Changed to getAllSales to support filtering across days
-
-        // Sort by date desc
+        masterData.addAll(dataService.getAllSales());
         masterData.sort((s1, s2) -> s2.getTimestamp().compareTo(s1.getTimestamp()));
 
-        // Setup Colonne
         colDate.setCellValueFactory(new PropertyValueFactory<>("timestamp"));
         colItem.setCellValueFactory(new PropertyValueFactory<>("itemName"));
         colTotal.setCellValueFactory(new PropertyValueFactory<>("subtotal"));
@@ -53,14 +53,12 @@ public class SalesHistoryController {
 
         salesTable.setItems(masterData);
 
-        // Setup Filtri UI
         paymentMethodCombo.setItems(FXCollections.observableArrayList("Tutti", "Contanti", "Carta/POS"));
         paymentMethodCombo.getSelectionModel().selectFirst();
 
         startDatePicker.setValue(LocalDate.now());
         endDatePicker.setValue(LocalDate.now());
 
-        // Initial filter
         handleSearch();
     }
 
@@ -73,13 +71,12 @@ public class SalesHistoryController {
 
         List<Sale> filtered = masterData.stream()
             .filter(s -> {
-                boolean matchText = txt.isEmpty() || s.getItemName().toLowerCase().contains(txt) || s.getReceiptId().toLowerCase().contains(txt);
+                boolean matchText = txt.isEmpty() || s.getItemName().toLowerCase().contains(txt) || (s.getReceiptId() != null && s.getReceiptId().toLowerCase().contains(txt));
                 boolean matchMethod = method == null || method.equals("Tutti") || s.getPaymentMethod().equalsIgnoreCase(method);
 
                 boolean matchDate = true;
                 if (start != null && end != null) {
                     try {
-                        // Assuming timestamp starts with YYYY-MM-DD
                         String datePart = s.getTimestamp().substring(0, 10);
                         LocalDate saleDate = LocalDate.parse(datePart);
                         matchDate = (saleDate.isEqual(start) || saleDate.isAfter(start)) &&
@@ -93,6 +90,7 @@ public class SalesHistoryController {
 
         salesTable.setItems(FXCollections.observableArrayList(filtered));
         updateStats();
+        updateCharts(filtered);
     }
 
     private void updateStats() {
@@ -100,25 +98,93 @@ public class SalesHistoryController {
         if(totalRevenueLabel != null) totalRevenueLabel.setText(String.format("Totale: € %.2f", total));
     }
 
+    private void updateCharts(List<Sale> sales) {
+        if (categoryChart == null || hourlyChart == null) return;
+
+        Map<String, Double> byMethod = new HashMap<>();
+        for (Sale s : sales) {
+             byMethod.put(s.getPaymentMethod(), byMethod.getOrDefault(s.getPaymentMethod(), 0.0) + s.getSubtotal());
+        }
+
+        ObservableList<PieChart.Data> pieData = FXCollections.observableArrayList();
+        byMethod.forEach((k, v) -> pieData.add(new PieChart.Data(k, v)));
+        categoryChart.setData(pieData);
+        categoryChart.setTitle("Metodi di Pagamento");
+
+        Map<String, Double> byHour = new HashMap<>();
+        for (Sale s : sales) {
+            try {
+                String t = s.getTimestamp();
+                if(t.length() >= 13) {
+                     String hour = t.substring(11, 13);
+                     byHour.put(hour, byHour.getOrDefault(hour, 0.0) + s.getSubtotal());
+                }
+            } catch(Exception e) {}
+        }
+
+        XYChart.Series<String, Number> series = new XYChart.Series<>();
+        series.setName("Incasso Orario");
+        byHour.entrySet().stream()
+              .sorted(Map.Entry.comparingByKey())
+              .forEach(e -> series.getData().add(new XYChart.Data<>(e.getKey(), e.getValue())));
+
+        hourlyChart.getData().clear();
+        hourlyChart.getData().add(series);
+    }
+
     @FXML
     private void closeWindow() {
         ((Stage) salesTable.getScene().getWindow()).close();
     }
 
-    // Keep handlePrintReport and handleExportPDF if possible, user code didn't provide them but they were in the original.
-    // The plan says "Replace with user-provided code". User provided code for filters.
-    // Losing Export PDF would be a regression. I should probably merge them.
-    // But the user said "Ecco i file modificati pronti per essere integrati".
-    // I will keep the existing helper methods (PDF, Print) if I can, but rewrite the main logic.
-
     @FXML
     private void handlePrintReport() {
-        // Basic implementation or keep existing?
-        // Existing used dataService.getStatsForDate(dateStr).
-        // With date range, this might be tricky.
-        // I'll leave it simple for now or check if I can support range report.
-        // PrintService.printDailyReport takes DailyStats which is usually for one day.
-        // I will ignore for now as the user didn't ask for range report printing, just "Statistiche Potenziate" (view).
-        // The "Chiusura Cassa" is separate.
+        List<Sale> sales = salesTable.getItems();
+        if (sales.isEmpty()) {
+            showAlert("Report Vuoto", "Nessuna vendita da stampare.");
+            return;
+        }
+
+        DataService.DailyStats stats = new DataService.DailyStats();
+        Map<String, Integer> itemQuantities = new HashMap<>();
+        double totalRevenue = 0.0;
+        double cashRevenue = 0.0;
+        double posRevenue = 0.0;
+        java.util.Set<String> receipts = new java.util.HashSet<>();
+
+        for (Sale sale : sales) {
+            receipts.add(sale.getReceiptId());
+            totalRevenue += sale.getSubtotal();
+
+            String item = sale.getItem();
+            if (item != null && !item.isEmpty()) {
+                 itemQuantities.put(item, itemQuantities.getOrDefault(item, 0) + sale.getQuantity());
+            }
+
+            if ("Contanti".equalsIgnoreCase(sale.getPaymentMethod())) {
+                cashRevenue += sale.getSubtotal();
+            } else {
+                posRevenue += sale.getSubtotal();
+            }
+        }
+
+        stats.setTotalReceipts(receipts.size());
+        stats.setTotalRevenue(totalRevenue);
+        stats.setRevenueCash(cashRevenue);
+        stats.setRevenuePos(posRevenue);
+        stats.setItemQuantities(itemQuantities);
+
+        PrintService printService = new PrintService(dataService.getSettings());
+        printService.printDailyReport(stats);
+
+        showAlert("Stampa Avviata", "Il report è stato inviato alla stampante.");
+    }
+
+    private void showAlert(String title, String content) {
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        alert.setTitle(title);
+        alert.setHeaderText(null);
+        alert.setContentText(content);
+        alert.showAndWait();
     }
 }
