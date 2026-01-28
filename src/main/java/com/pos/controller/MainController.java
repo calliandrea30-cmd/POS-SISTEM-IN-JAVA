@@ -630,6 +630,21 @@ public class MainController implements Initializable {
         Platform.exit();
     }
 
+    @FXML
+    private void handleCloseRegister() {
+        DataService.DailyStats stats = dataService.getDailyStats();
+
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
+            "Vuoi stampare la Chiusura Cassa e resettare la sessione?\n" +
+            "Totale Odierno: " + CurrencyFormatter.format(stats.getTotalRevenue()),
+            ButtonType.YES, ButtonType.NO);
+
+        if (confirm.showAndWait().orElse(ButtonType.NO) == ButtonType.YES) {
+            printService.printDailyReport(stats);
+            showAlert("Chiusura Effettuata", "Il report di chiusura è stato inviato alla stampante.");
+        }
+    }
+
     private void openView(String fxml, String title, boolean refreshOnClose) {
         try {
             FXMLLoader loader = new FXMLLoader(getClass().getResource("/com/pos/view/" + fxml));
