@@ -280,6 +280,32 @@ public class DataService {
         LOGGER.info("Business Day reset to: " + newDate);
     }
 
+    public void startNewSession() {
+        String dateStr = (currentSettings != null) ? currentSettings.getCurrentBusinessDate() : DateUtils.todayFile();
+        String filename = dateStr + "-sales.csv";
+        Path currentPath = salesPath.resolve(filename);
+
+        if (Files.exists(currentPath)) {
+            try {
+                String timestamp = DateUtils.nowTime().replace(":", "");
+                String archiveName = dateStr + "-sales-closed-" + timestamp + ".csv";
+                Path archivePath = salesPath.resolve(archiveName);
+                Files.move(currentPath, archivePath);
+                LOGGER.info("Session closed. Archived to: " + archiveName);
+
+                // Reset cached ID to ensure next receipt starts from scratch or continues?
+                // If we archive, we probably want to reset IDs or keep incrementing?
+                // Usually Z-report resets daily totals. Receipt IDs often continue or reset daily.
+                // If we are on the same day, reusing IDs might be confusing if we reset to 0.
+                // But generateReceiptId checks file existence. If file gone, it starts from 0.
+                // This is consistent with "Reset Visivo".
+                cachedMaxId = -1;
+            } catch (IOException e) {
+                LOGGER.log(Level.SEVERE, "Error archiving session", e);
+            }
+        }
+    }
+
     private static String cachedDate;
     private static int cachedMaxId = -1;
     private static final Object LOCK = new Object();

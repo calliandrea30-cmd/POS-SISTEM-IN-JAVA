@@ -25,6 +25,7 @@
             <Button text="📝 LISTINO" styleClass="nav-button" onAction="#handleNavProduct" />
             <Button text="📊 STORICO" styleClass="nav-button" onAction="#handleNavHistory" />
             <Button text="⚙️ IMPOSTAZIONI" styleClass="nav-button" onAction="#handleNavSettings" />
+            <Button text="🔒 CHIUSURA CASSA" styleClass="nav-button, btn-warning" onAction="#handleCloseRegister" />
 
             <Region HBox.hgrow="ALWAYS" />
 

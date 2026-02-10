@@ -1,261 +1,135 @@
 package com.pos.controller;
 
-import com.lowagie.text.pdf.PdfPCell;
-import com.lowagie.text.pdf.PdfPTable;
-import com.lowagie.text.pdf.PdfWriter;
-import com.lowagie.text.Paragraph;
-import com.lowagie.text.Document;
 import com.pos.model.Sale;
 import com.pos.service.DataService;
 import com.pos.service.PrintService;
-import com.pos.util.CurrencyFormatter;
-import com.pos.util.DateUtils;
-import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
-import javafx.collections.transformation.FilteredList;
 import javafx.fxml.FXML;
-import javafx.scene.chart.BarChart;
-import javafx.scene.chart.PieChart;
-import javafx.scene.chart.XYChart;
+import javafx.scene.chart.*;
 import javafx.scene.control.*;
-import javafx.stage.FileChooser;
+import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.stage.Stage;
 
-import java.io.FileOutputStream;
-import java.io.File;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.util.*;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 public class SalesHistoryController {
 
-    @FXML private DatePicker datePicker;
-    @FXML private ComboBox<String> paymentFilter;
-    @FXML private Label totalRevenueLabel;
-    @FXML private PieChart categoryChart;
-    @FXML private BarChart<String, Number> hourlyChart;
     @FXML private TableView<Sale> salesTable;
     @FXML private TableColumn<Sale, String> colDate;
-    @FXML private TableColumn<Sale, String> colReceipt;
     @FXML private TableColumn<Sale, String> colItem;
-    @FXML private TableColumn<Sale, String> colQty;
-    @FXML private TableColumn<Sale, String> colTotal;
-    @FXML private TableColumn<Sale, String> colPayment;
+    @FXML private TableColumn<Sale, Double> colTotal;
+    @FXML private TableColumn<Sale, String> colMethod;
+    @FXML private TableColumn<Sale, String> colReceipt;
+    @FXML private TableColumn<Sale, Integer> colQty;
 
-    private final DataService dataService = new DataService(); // In real app, inject
-    private final ObservableList<Sale> allSales = FXCollections.observableArrayList();
-    private FilteredList<Sale> filteredSales;
+    @FXML private DatePicker startDatePicker;
+    @FXML private DatePicker endDatePicker;
+    @FXML private ComboBox<String> paymentMethodCombo;
+    @FXML private TextField searchField;
+    @FXML private Label totalRevenueLabel;
+
+    @FXML private PieChart categoryChart;
+    @FXML private BarChart<String, Number> hourlyChart;
+
+    private final DataService dataService = new DataService();
+    private ObservableList<Sale> masterData = FXCollections.observableArrayList();
 
     @FXML
     public void initialize() {
-        setupTable();
-        loadData();
-        setupFilters();
+        masterData.addAll(dataService.getAllSales());
+        masterData.sort((s1, s2) -> s2.getTimestamp().compareTo(s1.getTimestamp()));
+
+        colDate.setCellValueFactory(new PropertyValueFactory<>("timestamp"));
+        colItem.setCellValueFactory(new PropertyValueFactory<>("itemName"));
+        colTotal.setCellValueFactory(new PropertyValueFactory<>("subtotal"));
+        colMethod.setCellValueFactory(new PropertyValueFactory<>("paymentMethod"));
+        if(colReceipt != null) colReceipt.setCellValueFactory(new PropertyValueFactory<>("receiptId"));
+        if(colQty != null) colQty.setCellValueFactory(new PropertyValueFactory<>("quantity"));
+
+        salesTable.setItems(masterData);
+
+        paymentMethodCombo.setItems(FXCollections.observableArrayList("Tutti", "Contanti", "Carta/POS"));
+        paymentMethodCombo.getSelectionModel().selectFirst();
+
+        startDatePicker.setValue(LocalDate.now());
+        endDatePicker.setValue(LocalDate.now());
+
+        handleSearch();
     }
 
-    private void setupTable() {
-        colDate.setCellValueFactory(data -> new SimpleStringProperty(data.getValue().getTimestamp()));
-        colReceipt.setCellValueFactory(data -> new SimpleStringProperty(data.getValue().getReceiptId()));
-        colItem.setCellValueFactory(data -> new SimpleStringProperty(data.getValue().getItemName()));
-        colQty.setCellValueFactory(data -> new SimpleStringProperty(String.valueOf(data.getValue().getQuantity())));
-        colTotal.setCellValueFactory(data -> new SimpleStringProperty(CurrencyFormatter.format(data.getValue().getSubtotal())));
-        colPayment.setCellValueFactory(data -> new SimpleStringProperty(data.getValue().getPaymentMethod()));
+    @FXML
+    private void handleSearch() {
+        String txt = (searchField != null && searchField.getText() != null) ? searchField.getText().toLowerCase() : "";
+        String method = paymentMethodCombo.getValue();
+        LocalDate start = startDatePicker.getValue();
+        LocalDate end = endDatePicker.getValue();
 
-        filteredSales = new FilteredList<>(allSales, p -> true);
-        salesTable.setItems(filteredSales);
+        List<Sale> filtered = masterData.stream()
+            .filter(s -> {
+                boolean matchText = txt.isEmpty() || s.getItemName().toLowerCase().contains(txt) || (s.getReceiptId() != null && s.getReceiptId().toLowerCase().contains(txt));
+                boolean matchMethod = method == null || method.equals("Tutti") || s.getPaymentMethod().equalsIgnoreCase(method);
+
+                boolean matchDate = true;
+                if (start != null && end != null) {
+                    try {
+                        String datePart = s.getTimestamp().substring(0, 10);
+                        LocalDate saleDate = LocalDate.parse(datePart);
+                        matchDate = (saleDate.isEqual(start) || saleDate.isAfter(start)) &&
+                                    (saleDate.isEqual(end) || saleDate.isBefore(end));
+                    } catch (Exception e) { matchDate = false; }
+                }
+
+                return matchText && matchMethod && matchDate;
+            })
+            .collect(Collectors.toList());
+
+        salesTable.setItems(FXCollections.observableArrayList(filtered));
+        updateStats();
+        updateCharts(filtered);
     }
 
-    private void loadData() {
-        allSales.clear();
-        allSales.addAll(dataService.getAllSales());
-
-        // Sort descending by date
-        allSales.sort((s1, s2) -> s2.getTimestamp().compareTo(s1.getTimestamp()));
-
-        updateCharts();
+    private void updateStats() {
+        double total = salesTable.getItems().stream().mapToDouble(Sale::getSubtotal).sum();
+        if(totalRevenueLabel != null) totalRevenueLabel.setText(String.format("Totale: € %.2f", total));
     }
 
-    private void setupFilters() {
-        paymentFilter.getItems().addAll("Tutti", "Contanti", "Carta/POS");
-        paymentFilter.getSelectionModel().selectFirst();
+    private void updateCharts(List<Sale> sales) {
+        if (categoryChart == null || hourlyChart == null) return;
 
-        datePicker.valueProperty().addListener((obs, oldVal, newVal) -> updatePredicate());
-        paymentFilter.valueProperty().addListener((obs, oldVal, newVal) -> updatePredicate());
-    }
-
-    private void updatePredicate() {
-        LocalDate date = datePicker.getValue();
-        String payment = paymentFilter.getValue();
-
-        filteredSales.setPredicate(sale -> {
-            boolean matchDate = (date == null) || sale.getTimestamp().startsWith(date.toString());
-            boolean matchPayment = (payment == null || payment.equals("Tutti")) ||
-                                   (payment.equals("Contanti") && "Contanti".equalsIgnoreCase(sale.getPaymentMethod())) ||
-                                   (payment.equals("Carta/POS") && !"Contanti".equalsIgnoreCase(sale.getPaymentMethod()));
-            return matchDate && matchPayment;
-        });
-        updateCharts();
-    }
-
-    private void updateCharts() {
-        Map<String, Double> salesByItem = new HashMap<>();
-        Map<String, Double> salesByHour = new HashMap<>();
-        double totalRevenue = 0.0;
-
-        for (Sale sale : filteredSales) {
-            totalRevenue += sale.getSubtotal();
-            if ("SCONTO".equals(sale.getItemName())) continue;
-
-            salesByItem.put(sale.getItemName(), salesByItem.getOrDefault(sale.getItemName(), 0.0) + sale.getSubtotal());
-
-            try {
-                String hour = sale.getTimestamp().substring(11, 13);
-                salesByHour.put(hour, salesByHour.getOrDefault(hour, 0.0) + sale.getSubtotal());
-            } catch (Exception e) { /* ignore */ }
+        Map<String, Double> byMethod = new HashMap<>();
+        for (Sale s : sales) {
+             byMethod.put(s.getPaymentMethod(), byMethod.getOrDefault(s.getPaymentMethod(), 0.0) + s.getSubtotal());
         }
 
-        totalRevenueLabel.setText("Incasso Totale: " + CurrencyFormatter.format(totalRevenue));
+        ObservableList<PieChart.Data> pieData = FXCollections.observableArrayList();
+        byMethod.forEach((k, v) -> pieData.add(new PieChart.Data(k, v)));
+        categoryChart.setData(pieData);
+        categoryChart.setTitle("Metodi di Pagamento");
 
-        // Populate Pie Chart
-        categoryChart.getData().clear();
-        salesByItem.entrySet().stream()
-                .sorted((e1, e2) -> e2.getValue().compareTo(e1.getValue()))
-                .limit(10)
-                .forEach(e -> categoryChart.getData().add(new PieChart.Data(e.getKey(), e.getValue())));
+        Map<String, Double> byHour = new HashMap<>();
+        for (Sale s : sales) {
+            try {
+                String t = s.getTimestamp();
+                if(t.length() >= 13) {
+                     String hour = t.substring(11, 13);
+                     byHour.put(hour, byHour.getOrDefault(hour, 0.0) + s.getSubtotal());
+                }
+            } catch(Exception e) {}
+        }
 
-        // Populate Bar Chart
-        hourlyChart.getData().clear();
         XYChart.Series<String, Number> series = new XYChart.Series<>();
-        series.setName("Incasso");
+        series.setName("Incasso Orario");
+        byHour.entrySet().stream()
+              .sorted(Map.Entry.comparingByKey())
+              .forEach(e -> series.getData().add(new XYChart.Data<>(e.getKey(), e.getValue())));
 
-        salesByHour.entrySet().stream()
-                .sorted(Map.Entry.comparingByKey())
-                .forEach(e -> series.getData().add(new XYChart.Data<>(e.getKey() + ":00", e.getValue())));
-
+        hourlyChart.getData().clear();
         hourlyChart.getData().add(series);
-    }
-
-    @FXML
-    private void resetFilters() {
-        datePicker.setValue(null);
-    }
-
-    @FXML
-    private void handleReprint() {
-        Sale selected = salesTable.getSelectionModel().getSelectedItem();
-        if (selected == null) {
-            showAlert("Errore", "Seleziona una riga.");
-            return;
-        }
-
-        String rid = selected.getReceiptId();
-        List<Sale> receiptItems = allSales.stream()
-                .filter(s -> s.getReceiptId().equals(rid))
-                .collect(Collectors.toList());
-
-        if (receiptItems.isEmpty()) return;
-
-        // Reconstruct CartItems
-        List<com.pos.model.CartItem> items = new ArrayList<>();
-        double total = 0.0;
-
-        for (Sale s : receiptItems) {
-            if ("SCONTO".equals(s.getItemName()) || s.getItemName().startsWith("PROMO")) {
-                // Skip discount lines in item list, but handle total calculation if needed?
-                // PrintService handles total separately.
-                continue;
-            }
-
-            com.pos.model.Product p = new com.pos.model.Product();
-            p.setName(s.getItemName());
-            p.setPrice(s.getUnitPrice());
-            p.setTicketText(s.getItemName());
-
-            // Try to extract variant name if present "Name (Variant)"
-            // Not strictly necessary for simple reprint but good for correctness
-
-            com.pos.model.CartItem ci = new com.pos.model.CartItem(p, s.getQuantity());
-            ci.setUnitPrice(s.getUnitPrice());
-            items.add(ci);
-            total += s.getSubtotal();
-        }
-
-        // Find discount
-        double discount = receiptItems.stream()
-                .filter(s -> "SCONTO".equals(s.getItemName()) || s.getItemName().startsWith("PROMO"))
-                .mapToDouble(s -> Math.abs(s.getSubtotal()))
-                .sum();
-
-        // Adjust total (Sale subtotal is already net or gross? usually net of line, but discounts are separate lines)
-        // If we sum all positive lines we get gross. Discount lines are negative.
-        // Let's rely on summing positive lines for Gross Total passed to printReceipt.
-
-        new PrintService(dataService.getSettings()).printReceipt(rid, items, total, discount, selected.getTableNumber());
-        showAlert("Successo", "Ristampa inviata.");
-    }
-
-    @FXML
-    private void handlePrintReport() {
-        LocalDate date = datePicker.getValue();
-        String dateStr = (date != null) ? date.toString() : DateUtils.todayFile();
-
-        DataService.DailyStats stats = dataService.getStatsForDate(dateStr);
-        new PrintService(dataService.getSettings()).printDailyReport(stats);
-
-        showAlert("Stampa", "Comando di stampa inviato (Report Chiusura).");
-    }
-
-    @FXML
-    private void handleExportPDF() {
-        FileChooser fc = new FileChooser();
-        fc.setTitle("Salva Report PDF");
-        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("PDF Files", "*.pdf"));
-        fc.setInitialFileName("report_vendite_" + (datePicker.getValue() != null ? datePicker.getValue() : "tutti") + ".pdf");
-        File file = fc.showSaveDialog(salesTable.getScene().getWindow());
-
-        if (file != null) {
-            try {
-                Document document = new Document();
-                PdfWriter.getInstance(document, new FileOutputStream(file));
-                document.open();
-
-                document.add(new Paragraph("Report Vendite"));
-                document.add(new Paragraph("Data Generazione: " + LocalDate.now()));
-                if (datePicker.getValue() != null) {
-                    document.add(new Paragraph("Filtro Data: " + datePicker.getValue()));
-                }
-                document.add(new Paragraph(" "));
-
-                PdfPTable table = new PdfPTable(5);
-                table.addCell("Data/Ora");
-                table.addCell("Scontrino");
-                table.addCell("Articolo");
-                table.addCell("Qtà");
-                table.addCell("Totale");
-
-                for (Sale sale : filteredSales) {
-                    table.addCell(sale.getTimestamp());
-                    table.addCell(sale.getReceiptId());
-                    table.addCell(sale.getItemName());
-                    table.addCell(String.valueOf(sale.getQuantity()));
-                    table.addCell(CurrencyFormatter.format(sale.getSubtotal()));
-                }
-
-                document.add(table);
-
-                document.add(new Paragraph(" "));
-                document.add(new Paragraph(totalRevenueLabel.getText()));
-
-                document.close();
-
-                showAlert("Successo", "PDF esportato correttamente.");
-            } catch (Exception e) {
-                e.printStackTrace();
-                showAlert("Errore", "Errore durante l'esportazione PDF: " + e.getMessage());
-            }
-        }
     }
 
     @FXML
@@ -263,9 +137,53 @@ public class SalesHistoryController {
         ((Stage) salesTable.getScene().getWindow()).close();
     }
 
+    @FXML
+    private void handlePrintReport() {
+        List<Sale> sales = salesTable.getItems();
+        if (sales.isEmpty()) {
+            showAlert("Report Vuoto", "Nessuna vendita da stampare.");
+            return;
+        }
+
+        DataService.DailyStats stats = new DataService.DailyStats();
+        Map<String, Integer> itemQuantities = new HashMap<>();
+        double totalRevenue = 0.0;
+        double cashRevenue = 0.0;
+        double posRevenue = 0.0;
+        java.util.Set<String> receipts = new java.util.HashSet<>();
+
+        for (Sale sale : sales) {
+            receipts.add(sale.getReceiptId());
+            totalRevenue += sale.getSubtotal();
+
+            String item = sale.getItem();
+            if (item != null && !item.isEmpty()) {
+                 itemQuantities.put(item, itemQuantities.getOrDefault(item, 0) + sale.getQuantity());
+            }
+
+            if ("Contanti".equalsIgnoreCase(sale.getPaymentMethod())) {
+                cashRevenue += sale.getSubtotal();
+            } else {
+                posRevenue += sale.getSubtotal();
+            }
+        }
+
+        stats.setTotalReceipts(receipts.size());
+        stats.setTotalRevenue(totalRevenue);
+        stats.setRevenueCash(cashRevenue);
+        stats.setRevenuePos(posRevenue);
+        stats.setItemQuantities(itemQuantities);
+
+        PrintService printService = new PrintService(dataService.getSettings());
+        printService.printDailyReport(stats);
+
+        showAlert("Stampa Avviata", "Il report è stato inviato alla stampante.");
+    }
+
     private void showAlert(String title, String content) {
         Alert alert = new Alert(Alert.AlertType.INFORMATION);
         alert.setTitle(title);
+        alert.setHeaderText(null);
         alert.setContentText(content);
         alert.showAndWait();
     }

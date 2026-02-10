@@ -195,36 +195,49 @@ public class PrintService {
             }
 
             for (int i = 0; i < qty; i++) {
-                EscPosBuilder builder = new EscPosBuilder();
-                builder.init();
-                builder.alignCenter();
+                printSingleTicket(service, receiptId, ticketText, tableNumber, dateStr);
+            }
 
-                builder.text(" \n");
-                builder.text("--- COMANDA ---\n");
-
-                if (tableNumber != null && !tableNumber.isEmpty()) {
-                    builder.setTextSize(2, 2);
-                    builder.setBold(true);
-                    builder.text("TAVOLO: " + tableNumber + "\n");
-                    builder.setBold(false);
-                    builder.setTextSize(1, 1);
+            // 2. Stampa Avanzata (es. 7 Calici per la Degustazione)
+            List<com.pos.model.Product.AdvancedRule> extraRules = item.getProduct().getParsedAdvancedRules();
+            for (com.pos.model.Product.AdvancedRule rule : extraRules) {
+                // Stampa N copie per ogni unità di prodotto venduta
+                int totalCopies = rule.copies * qty;
+                for (int i = 0; i < totalCopies; i++) {
+                    printSingleTicket(service, receiptId, rule.label, tableNumber, dateStr);
                 }
-
-                builder.setTextSize(2, 2);
-                builder.setBold(true);
-                builder.text(ticketText + "\n");
-                builder.setBold(false);
-                builder.setTextSize(1, 1);
-
-                builder.text("ID: " + receiptId.split("-")[1] + "\n");
-                builder.text(dateStr.substring(11) + "\n");
-                builder.text("--------------\n");
-
-                builder.feed(3);
-                builder.cut();
-                printBytes(service, builder.getBytes());
             }
         }
+    }
+
+    // Helper per stampare un singolo ticket (per evitare duplicazione codice)
+    private void printSingleTicket(javax.print.PrintService service, String receiptId, String text, String table, String date) throws IOException, PrintException {
+        EscPosBuilder builder = new EscPosBuilder();
+        builder.init();
+        builder.alignCenter();
+        builder.text(" \n");
+        builder.text("--- TICKET ---\n"); // O "COMANDA"
+
+        if (table != null && !table.isEmpty()) {
+            builder.setTextSize(2, 2);
+            builder.setBold(true);
+            builder.text("TAVOLO: " + table + "\n");
+            builder.setBold(false);
+            builder.setTextSize(1, 1);
+        }
+
+        builder.setTextSize(2, 2);
+        builder.setBold(true);
+        builder.text(text + "\n"); // Stampa il nome prodotto o la label extra (es. "Calice")
+        builder.setBold(false);
+        builder.setTextSize(1, 1);
+
+        builder.text("ID: " + receiptId.split("-")[1] + "\n");
+        builder.text(date.substring(11) + "\n"); // Solo ora
+        builder.text("--------------\n");
+        builder.feed(3);
+        builder.cut();
+        printBytes(service, builder.getBytes());
     }
 
     public void printDailyReport(DataService.DailyStats stats) {

@@ -5,7 +5,9 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public class Product {
@@ -43,6 +45,10 @@ public class Product {
     private static final ObjectMapper mapper = new ObjectMapper();
 
     public Product() {
+    }
+
+    public Product(String name, double price, String category) {
+        this(name, price, category, "", "", "", "", "{}");
     }
 
     public Product(String name, double price, String category, String ticketText, String buttonColor, String advancedPrint, String imagePath, String variants) {
@@ -144,6 +150,30 @@ public class Product {
 
     public Integer getStockQuantity() { return stockQuantity; }
     public void setStockQuantity(Integer stockQuantity) { this.stockQuantity = stockQuantity; }
+
+    // Helper per parsare le regole (Formato semplice: "Testo,Copie;Testo,Copie")
+    public List<AdvancedRule> getParsedAdvancedRules() {
+        List<AdvancedRule> rules = new ArrayList<>();
+        if (advancedPrint != null && !advancedPrint.isEmpty()) {
+            String[] parts = advancedPrint.split(";");
+            for (String part : parts) {
+                String[] sub = part.split(",");
+                if (sub.length == 2) {
+                    try {
+                        rules.add(new AdvancedRule(sub[0].trim(), Integer.parseInt(sub[1].trim())));
+                    } catch (NumberFormatException e) { /* Ignora errori parsing */ }
+                }
+            }
+        }
+        return rules;
+    }
+
+    // Classe interna per le regole
+    public static class AdvancedRule {
+        public String label;
+        public int copies;
+        public AdvancedRule(String l, int c) { label = l; copies = c; }
+    }
 
     @Override
     public String toString() {
